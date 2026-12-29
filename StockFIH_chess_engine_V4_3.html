@@ -1,0 +1,3094 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Chess</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --wood-dark:#7a4f34;
+    --wood-light:#e8d3ab;
+    --bg:#211710;
+    --panel:#2b1f16;
+    --panel-2:#332419;
+    --brass:#c8a24a;
+    --brass-dim:#8a6f37;
+    --text:#f2e7d3;
+    --text-dim:#b3a389;
+    --sel:rgba(200,162,74,0.55);
+    --move-dot:rgba(120,170,110,0.65);
+    --capture-ring:rgba(190,90,70,0.75);
+    --check:rgba(190,60,50,0.55);
+    --frame-dark:#2a1c10;
+    --frame-light:#3a2717;
+    --frame-border:#4a3320;
+    --piece-white-fill:#faf3e2;
+    --piece-white-stroke:#6b4a28;
+    --piece-black-fill:#241a10;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    display:flex;
+    justify-content:center;
+    padding:32px 16px;
+  }
+  .app{
+    display:flex;
+    gap:28px;
+    align-items:flex-start;
+    flex-wrap:wrap;
+    max-width:920px;
+    position:relative;
+    z-index:1;
+  }
+  .bg-decor{
+    position:fixed;
+    inset:0;
+    z-index:0;
+    pointer-events:none;
+    overflow:hidden;
+  }
+  .bg-decor svg{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+  }
+  @media (max-width:480px){
+    .bg-decor{display:none;}
+  }
+  .board-wrap{
+    background:linear-gradient(180deg,var(--frame-light),var(--frame-dark));
+    border:10px solid var(--frame-border);
+    border-radius:6px;
+    padding:18px;
+    box-shadow:0 20px 40px rgba(0,0,0,0.5);
+  }
+  .board{
+    position:relative;
+    display:grid;
+    grid-template-columns:repeat(8,64px);
+    grid-template-rows:repeat(8,64px);
+    border:2px solid var(--frame-border);
+  }
+  .sq{
+    width:64px;height:64px;
+    display:flex;align-items:center;justify-content:center;
+    position:relative;
+    cursor:pointer;
+    font-size:44px;
+    user-select:none;
+  }
+  .sq.light{background:var(--wood-light);}
+  .sq.dark{background:var(--wood-dark);}
+  .sq .coord{
+    position:absolute;
+    font-family:'Inter',sans-serif;
+    font-size:10px;
+    font-weight:600;
+    opacity:0.55;
+  }
+  .sq.light .coord{color:var(--wood-dark);}
+  .sq.dark .coord{color:var(--wood-light);}
+  .coord.file{bottom:2px;right:4px;}
+  .coord.rank{top:2px;left:4px;}
+  .sq.selected::after{
+    content:"";
+    position:absolute;inset:0;
+    background:var(--sel);
+  }
+  .sq.in-check::after{
+    content:"";
+    position:absolute;inset:0;
+    background:var(--check);
+  }
+  .sq .dot{
+    position:absolute;
+    width:18px;height:18px;
+    border-radius:50%;
+    background:var(--move-dot);
+    pointer-events:none;
+  }
+  .sq .ring{
+    position:absolute;inset:4px;
+    border-radius:50%;
+    border:4px solid var(--capture-ring);
+    pointer-events:none;
+  }
+  .piece{
+    position:relative;
+    z-index:2;
+    filter:drop-shadow(0 2px 1px rgba(0,0,0,0.35));
+  }
+  .piece.white{color:var(--piece-white-fill);-webkit-text-stroke:1px var(--piece-white-stroke);}
+  .piece.black{color:var(--piece-black-fill);}
+  img.piece{width:60px;height:60px;display:block;pointer-events:none;user-select:none;-webkit-user-drag:none;}
+  img.piece{filter:drop-shadow(0 2px 2px rgba(0,0,0,0.45));}
+  .captured img{width:26px;height:26px;display:block;}
+  .promo-piece img{width:50px;height:50px;display:block;}
+
+  .board-wrap{position:sticky;top:16px;align-self:flex-start;}
+  .panel.reviewing{width:300px;}
+  .panel.reviewing #reviewCard{order:-1;}
+  #reviewList{max-height:200px;overflow-y:auto;}
+  .panel{
+    width:260px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .card{
+    background:var(--panel);
+    border:1px solid var(--panel-2);
+    border-radius:10px;
+    padding:14px 16px;
+  }
+  h1{
+    font-family:'Fraunces',serif;
+    font-weight:600;
+    font-size:22px;
+    margin:0 0 4px;
+    letter-spacing:0.2px;
+  }
+  .eyebrow{
+    font-size:11px;
+    letter-spacing:1.2px;
+    text-transform:uppercase;
+    color:var(--brass);
+    margin:0 0 2px;
+  }
+  .status{
+    font-size:14px;
+    color:var(--text-dim);
+    margin-top:6px;
+    min-height:20px;
+  }
+  .row{display:flex;gap:8px;align-items:center;margin-bottom:8px;}
+  label{font-size:13px;color:var(--text-dim);}
+  select, button{
+    font-family:'Inter',sans-serif;
+    font-size:13px;
+    background:var(--panel-2);
+    color:var(--text);
+    border:1px solid var(--brass-dim);
+    border-radius:6px;
+    padding:6px 10px;
+    cursor:pointer;
+  }
+  button{font-weight:600;}
+  button:hover{border-color:var(--brass);}
+  button.primary{background:var(--brass-dim);}
+  .captured{
+    display:flex;flex-wrap:wrap;gap:2px;
+    min-height:28px;
+    font-size:20px;
+  }
+  .movelog{
+    max-height:220px;
+    overflow-y:auto;
+    font-size:13px;
+    line-height:1.9;
+    color:var(--text-dim);
+    font-family:'Inter',sans-serif;
+  }
+  .movelog b{color:var(--text);font-weight:500;}
+  .promo-modal{
+    position:fixed;inset:0;
+    background:rgba(0,0,0,0.6);
+    display:flex;align-items:center;justify-content:center;
+    z-index:10;
+  }
+  .promo-box{
+    background:var(--panel);
+    border:1px solid var(--brass-dim);
+    border-radius:10px;
+    padding:16px;
+    display:flex;gap:10px;
+  }
+  .promo-piece{
+    font-size:40px;
+    width:56px;height:56px;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--panel-2);
+    border-radius:8px;
+    cursor:pointer;
+    border:1px solid var(--brass-dim);
+  }
+  .promo-piece:hover{border-color:var(--brass);}
+  .hidden{display:none;}
+
+  .piece{transform:translate(0,0);}
+  .sq.capture-flash::before{
+    content:"";
+    position:absolute;inset:0;
+    background:rgba(217,83,79,0.5);
+    animation:captureFlash 320ms ease-out;
+    pointer-events:none;
+  }
+  @keyframes captureFlash{
+    from{opacity:1;}
+    to{opacity:0;}
+  }
+
+  .badge{
+    display:inline-block;
+    font-size:10px;
+    font-weight:600;
+    padding:1px 6px;
+    border-radius:4px;
+    margin-left:6px;
+    color:#221a10;
+    vertical-align:middle;
+  }
+  .badge.brilliant{background:#2fd3cb;}
+  .badge.great{background:#7fa8ef;}
+  .badge.miss{background:#e8a05a;}
+  .badge.tricky{background:#b58be8;}
+  .badge.best{background:#8fd6a8;}
+  .rv-cards{display:flex;gap:8px;margin-bottom:8px;}
+  .rv-card{flex:1;border-radius:8px;padding:8px;text-align:center;background:rgba(255,255,255,0.06);}
+  .rv-card b{display:block;font-size:22px;}
+  .rv-card span{font-size:11px;opacity:.7;}
+  .rv-graph{display:block;width:100%;height:70px;border-radius:6px;background:#1b1510;cursor:pointer;margin:6px 0;}
+  .rv-table{width:100%;font-size:12px;border-collapse:collapse;margin:6px 0;}
+  .rv-table td{padding:2px 4px;}
+  .rv-table td:nth-child(n+2){text-align:center;width:44px;}
+  .rv-nav{display:flex;gap:6px;margin:6px 0;}
+  .rv-nav button{flex:1;padding:6px 0;}
+  .badge.excellent{background:#b9e28f;}
+  .badge.good{background:#9dc3e6;}
+  .badge.inaccuracy{background:#e3cf6a;}
+  .badge.mistake{background:#e3a35f;}
+  .badge.blunder{background:#e07a6e;}
+  .accuracy-row{
+    display:flex;justify-content:space-between;
+    font-size:13px;margin-top:4px;color:var(--text-dim);
+  }
+  .accuracy-row b{color:var(--text);}
+  #reviewList{margin-top:8px;}
+  #reviewList > div{margin-bottom:2px;}
+
+  .clock-row{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:8px 10px;border-radius:8px;background:var(--panel-2);
+    margin-bottom:6px;font-family:'Fraunces',serif;font-size:20px;
+    font-variant-numeric:tabular-nums;
+  }
+  .clock-row.active{
+    background:var(--brass-dim);color:#221a10;
+  }
+  .clock-row .label{
+    font-family:'Inter',sans-serif;font-size:11px;
+    letter-spacing:0.8px;text-transform:uppercase;
+    color:var(--text-dim);
+  }
+  .clock-row.active .label{color:#221a10;}
+  .move-link{
+    cursor:pointer;
+    border-radius:3px;
+    padding:0 2px;
+  }
+  .move-link:hover{background:var(--panel-2);text-decoration:underline;}
+  .move-link.viewing{background:var(--brass-dim);color:#221a10;}
+  #viewingBanner.hidden{display:none;}
+  #engineSelect{width:120px;}
+  #viewingBanner{
+    background:var(--brass-dim);color:#221a10;
+    padding:8px 14px;border-radius:8px;
+    display:flex;justify-content:space-between;align-items:center;
+    font-size:13px;font-weight:600;
+    margin-bottom:12px;
+  }
+  #viewingBanner button{
+    background:#221a10;color:var(--text);
+    border:none;font-weight:600;
+  }
+  #viewingBanner{gap:10px;width:512px;max-width:100%;box-sizing:border-box;}
+  #viewingBannerText{flex:1;min-width:0;line-height:1.3;}
+  #viewingBanner button{flex-shrink:0;}
+
+  .theme-grid{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:8px;
+  }
+  .theme-swatch{
+    cursor:pointer;
+    border:2px solid transparent;
+    border-radius:8px;
+    padding:5px;
+    background:var(--panel-2);
+    display:flex;flex-direction:column;align-items:center;gap:4px;
+  }
+  .theme-swatch:hover{border-color:var(--brass-dim);}
+  .theme-swatch.active{border-color:var(--brass);}
+  .theme-swatch .mini-board{
+    width:32px;height:32px;
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    grid-template-rows:1fr 1fr;
+    border-radius:4px;
+    overflow:hidden;
+    border:1px solid rgba(0,0,0,0.25);
+  }
+  .theme-swatch .mini-board span{display:block;}
+  .theme-swatch .mini-board span:nth-child(1),
+  .theme-swatch .mini-board span:nth-child(4){background:var(--sw-light);}
+  .theme-swatch .mini-board span:nth-child(2),
+  .theme-swatch .mini-board span:nth-child(3){background:var(--sw-dark);}
+  .theme-swatch .swatch-label{
+    font-size:10px;color:var(--text-dim);
+    text-transform:capitalize;
+  }
+  .theme-swatch.active .swatch-label{color:var(--text);}
+  #customThemeControls{margin-top:10px;}
+  #customThemeControls .row{margin-bottom:6px;}
+  #customThemeControls input[type=color]{
+    width:40px;height:26px;padding:0;border:1px solid var(--brass-dim);
+    border-radius:6px;background:none;cursor:pointer;
+  }
+</style>
+</head>
+<body>
+<div class="bg-decor" id="bgDecor" aria-hidden="true"></div>
+<div class="app">
+  <div class="board-wrap">
+    <div id="viewingBanner" class="hidden">
+      <span id="viewingBannerText">Viewing a past position</span>
+      <button id="backToLiveBtn">Return to game</button>
+    </div>
+    <div class="board" id="board"></div>
+  </div>
+  <div class="panel" id="sidePanel">
+    <div class="card">
+      <p class="eyebrow">engine + stockfish</p>
+      <h1>Chess</h1>
+      <div class="row">
+        <label>Play as</label>
+        <select id="colorSelect">
+          <option value="w">White</option>
+          <option value="b">Black</option>
+        </select>
+      </div>
+      <div class="row hidden" id="eloRow">
+        <label>Elo</label>
+        <input type="range" id="eloSlider" min="1320" max="3200" step="10" value="2000" style="width:100px;accent-color:var(--brass,#c8a24a)">
+        <span id="eloValue" style="min-width:42px;text-align:right;font-size:13px">2000</span>
+      </div>
+      <div class="row" id="strengthRow">
+        <label>Strength</label>
+        <select id="depthSelect">
+          <option value="1">Casual (1)</option>
+          <option value="2">Club (2)</option>
+          <option value="3" selected>Solid (3)</option>
+          <option value="4">Tough (4)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>Engine</label>
+        <select id="engineSelect">
+          <option value="builtin">Built-in</option>
+          <option value="stockfish" disabled>Stockfish (not connected)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>Sound</label>
+        <select id="soundSelect">
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>Clock</label>
+        <select id="clockSelect">
+          <option value="0">Off</option>
+          <option value="1">1 min</option>
+          <option value="3">3 min</option>
+          <option value="5" selected>5 min</option>
+          <option value="10">10 min</option>
+          <option value="15">15 min</option>
+          <option value="30">30 min</option>
+        </select>
+      </div>
+      <button class="primary" id="newGameBtn" style="width:100%;">New game</button>
+      <p class="status" id="status">White to move.</p>
+      <p class="status" id="engineInfo"></p>
+    </div>
+    <div class="card hidden" id="clockCard">
+      <div class="clock-row" id="clockWhite"><span class="label">White</span><span id="clockWhiteTime">5:00</span></div>
+      <div class="clock-row" id="clockBlack"><span class="label">Black</span><span id="clockBlackTime">5:00</span></div>
+    </div>
+    <div class="card">
+      <p class="eyebrow">board theme</p>
+      <div class="theme-grid" id="themeGrid"></div>
+      <div id="customThemeControls" class="hidden">
+        <div class="row"><label>Light square</label><input type="color" id="customLight" value="#e8d3ab"></div>
+        <div class="row"><label>Dark square</label><input type="color" id="customDark" value="#7a4f34"></div>
+        <div class="row"><label>Accent</label><input type="color" id="customAccent" value="#c8a24a"></div>
+      </div>
+    </div>
+    <div class="card">
+      <p class="eyebrow">captured</p>
+      <div class="captured" id="capturedWhite"></div>
+      <div class="captured" id="capturedBlack"></div>
+    </div>
+    <div class="card">
+      <p class="eyebrow">moves</p>
+      <div class="movelog" id="movelog"></div>
+    </div>
+    <div class="card" id="reviewCard">
+      <p class="eyebrow">game review</p>
+      <button id="reviewBtn" style="width:100%;">Review this game</button>
+      <div id="reviewSummary" class="status"></div>
+      <div class="movelog" id="reviewList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="promo-modal hidden" id="promoModal">
+  <div class="promo-box" id="promoBox"></div>
+</div>
+
+<script>
+const WHITE='w', BLACK='b';
+const PIECE_VALUES={P:100,N:320,B:330,R:500,Q:900,K:20000};
+const PAWN_TABLE=[[0,0,0,0,0,0,0,0],[50,50,50,50,50,50,50,50],[10,10,20,30,30,20,10,10],[5,5,10,25,25,10,5,5],[0,0,0,20,20,0,0,0],[5,-5,-10,0,0,-10,-5,5],[5,10,10,-20,-20,10,10,5],[0,0,0,0,0,0,0,0]];
+const KNIGHT_TABLE=[[-50,-40,-30,-30,-30,-30,-40,-50],[-40,-20,0,0,0,0,-20,-40],[-30,0,10,15,15,10,0,-30],[-30,5,15,20,20,15,5,-30],[-30,0,15,20,20,15,0,-30],[-30,5,10,15,15,10,5,-30],[-40,-20,0,5,5,0,-20,-40],[-50,-40,-30,-30,-30,-30,-40,-50]];
+const BISHOP_TABLE=[[-20,-10,-10,-10,-10,-10,-10,-20],[-10,0,0,0,0,0,0,-10],[-10,0,5,10,10,5,0,-10],[-10,5,5,10,10,5,5,-10],[-10,0,10,10,10,10,0,-10],[-10,10,10,10,10,10,10,-10],[-10,5,0,0,0,0,5,-10],[-20,-10,-10,-10,-10,-10,-10,-20]];
+const ROOK_TABLE=[[0,0,0,0,0,0,0,0],[5,10,10,10,10,10,10,5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[-5,0,0,0,0,0,0,-5],[0,0,0,5,5,0,0,0]];
+const QUEEN_TABLE=[[-20,-10,-10,-5,-5,-10,-10,-20],[-10,0,0,0,0,0,0,-10],[-10,0,5,5,5,5,0,-10],[-5,0,5,5,5,5,0,-5],[0,0,5,5,5,5,0,-5],[-10,5,5,5,5,5,0,-10],[-10,0,5,0,0,0,0,-10],[-20,-10,-10,-5,-5,-10,-10,-20]];
+const KING_TABLE=[[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-30,-40,-40,-50,-50,-40,-40,-30],[-20,-30,-30,-40,-40,-30,-30,-20],[-10,-20,-20,-20,-20,-20,-20,-10],[20,20,0,0,0,0,20,20],[20,30,10,0,0,10,30,20]];
+const TABLES={P:PAWN_TABLE,N:KNIGHT_TABLE,B:BISHOP_TABLE,R:ROOK_TABLE,Q:QUEEN_TABLE,K:KING_TABLE};
+const UNICODE={w:{P:'♙',N:'♘',B:'♗',R:'♖',Q:'♕',K:'♔'},b:{P:'♟',N:'♞',B:'♝',R:'♜',Q:'♛',K:'♚'}};
+
+// ---- piece set core (shared by the page and make_textures.js) ----
+const PLINTH='<rect x="22" y="85" width="56" height="9" rx="3"/><rect x="28" y="77" width="44" height="9" rx="3"/>';
+const PIECE_SHAPES={
+  P:'<circle cx="50" cy="28" r="13"/><rect x="35" y="42" width="30" height="8" rx="4"/><path d="M39,78 C40,65 44,57 45,49 L55,49 C56,57 60,65 61,78 Z"/>',
+  R:'<path d="M30,17 H41 V25 H45.5 V17 H54.5 V25 H59 V17 H70 V37 H30 Z"/><path d="M34,36 H66 L63,44 H37 Z"/><path d="M38,43 H62 L66,78 H34 Z"/>',
+  N:'<path d="M30,78 C30,71 31,65 35,60 C39,56 43,53 43,50 C39,52 33,53 28,52 C22,51 15,48 15,43 C15,39 19,35 25,31 C28,29 31,27 33,24 L34,9 L42,17 C47,13 56,12 63,17 L68,20 L67,25 L73,29 L71,35 L76,41 L73,47 L75,55 C74,64 71,71 72,78 Z"/>',
+  B:'<circle cx="50" cy="9" r="4.5"/><path d="M50,13 C62,23 67,32 62,41 C60,45 57,47 55,49 H45 C43,47 40,45 38,41 C33,32 38,23 50,13 Z"/><rect x="36" y="48" width="28" height="8" rx="4"/><path d="M41,55 H59 C60,65 63,72 65,78 H35 C37,72 40,65 41,55 Z"/>',
+  Q:'<circle cx="31" cy="25" r="4"/><circle cx="40.5" cy="19" r="4"/><circle cx="50" cy="16" r="4"/><circle cx="59.5" cy="19" r="4"/><circle cx="69" cy="25" r="4"/><path d="M35,57 L31,27 L36,46 L40.5,21 L45,42 L50,18 L55,42 L59.5,21 L64,46 L69,27 L65,57 Z"/><rect x="33" y="55" width="34" height="8" rx="4"/><path d="M39,62 H61 C62,68 64,73 66,78 H34 C36,73 38,68 39,62 Z"/>',
+  K:'<rect x="46" y="5" width="8" height="26" rx="2"/><rect x="38" y="12" width="24" height="8" rx="2"/><path d="M33,53 C30,40 38,30 50,30 C62,30 70,40 67,53 Z"/><rect x="31" y="51" width="38" height="9" rx="4.5"/><path d="M38,59 H62 C63,66 65,72 67,78 H33 C35,72 37,66 38,59 Z"/>'
+};
+// junction lines / small details (stroked with the "ink" colour)
+const PIECE_DETAIL={
+  P:'<path d="M37,50 H63"/>',
+  R:'<path d="M31,36.5 H69"/><path d="M37,44 H63"/>',
+  N:'<path d="M57,23 C64,32 64,46 60,60"/><path d="M37,33 C42,38 43,45 42,50"/><path d="M17,47 L27,48.5"/>',
+  B:'<path d="M37,56 H63"/><path d="M46,36 L55,25"/>',
+  Q:'<path d="M34,63 H66"/><path d="M36,56 H64"/>',
+  K:'<path d="M32,60 H68"/><path d="M34,52 H66"/>'
+};
+function ornamentSvg(set){
+  const c=set.ornColor,k=set.orn;
+  if(k==='band')return '<rect x="31" y="80" width="38" height="3.4" rx="1.7" fill="'+c+'"/>';
+  if(k==='dots')return [40,50,60].map(x=>'<circle cx="'+x+'" cy="81.5" r="2.4" fill="'+c+'"/>').join('');
+  if(k==='leaves')return '<path d="M35,83 C34,79 39,77.5 45,78.5 C45,82.5 40,84.5 35,83 Z" fill="'+c+'"/><path d="M65,83 C66,79 61,77.5 55,78.5 C55,82.5 60,84.5 65,83 Z" fill="'+c+'"/>';
+  if(k==='waves')return '<path d="M31,81.5 Q35,77.5 39,81.5 T47,81.5 T55,81.5 T63,81.5 T69,81.5" fill="none" stroke="'+c+'" stroke-width="2.4" stroke-linecap="round"/>';
+  if(k==='stars')return [38,50,62].map(x=>'<path d="M'+x+',77.5 L'+(x+1.3)+',80.2 L'+(x+4)+',81.5 L'+(x+1.3)+',82.8 L'+x+',85.5 L'+(x-1.3)+',82.8 L'+(x-4)+',81.5 L'+(x-1.3)+',80.2 Z" fill="'+c+'"/>').join('');
+  if(k==='sun')return '<path d="M42,84.5 A8,8 0 0 1 58,84.5 Z" fill="'+c+'"/>';
+  return '';
+}
+function gemSvg(type,set){
+  const g=set.accent;
+  if(type==='K')return '<circle cx="50" cy="41" r="4.2" fill="'+g+'"/>';
+  if(type==='Q')return [[31,25],[40.5,19],[50,16],[59.5,19],[69,25]].map(p=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="2.1" fill="'+g+'"/>').join('');
+  if(type==='B')return '<circle cx="50" cy="9" r="2.2" fill="'+g+'"/>';
+  return '';
+}
+function buildPieceSvg(color,type,set){
+  const P=color==='w'?set.white:set.black;
+  const ink=color==='w'?P.line:P.halo;
+  const shapes=PIECE_SHAPES[type]+PLINTH;
+  let s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">';
+  s+='<defs><linearGradient id="f" gradientUnits="userSpaceOnUse" x1="22" y1="0" x2="78" y2="0"><stop offset="0" stop-color="'+P.hi+'"/><stop offset="0.45" stop-color="'+P.base+'"/><stop offset="1" stop-color="'+P.shade+'"/></linearGradient></defs>';
+  if(color==='b')s+='<g fill="none" stroke="'+P.halo+'" stroke-width="11" stroke-linejoin="round">'+shapes+'</g>';
+  s+='<g fill="none" stroke="'+P.line+'" stroke-width="5" stroke-linejoin="round">'+shapes+'</g>';
+  s+='<g fill="url(#f)">'+shapes+'</g>';
+  s+='<g fill="none" stroke="'+ink+'" stroke-width="2" stroke-linecap="round" opacity="0.6">'+PIECE_DETAIL[type]+'<path d="M30,86 H70"/></g>';
+  if(type==='N')s+='<circle cx="37" cy="29.5" r="3.4" fill="'+ink+'"/><circle cx="18.5" cy="42.5" r="1.8" fill="'+ink+'"/>';
+  s+=ornamentSvg(set)+gemSvg(type,set);
+  return s+'</svg>';
+}
+const PIECE_SETS={
+  classic:{orn:'band',ornColor:'#c8a24a',accent:'#c8a24a',
+    white:{hi:'#fffaf0',base:'#f1e1ba',shade:'#c9b184',line:'#3b2412'},
+    black:{hi:'#6a5240',base:'#2e2016',shade:'#16100a',line:'#0c0704',halo:'#f2e0b0'}},
+  tropical:{orn:'dots',ornColor:'#ff7a5c',accent:'#ff7a5c',
+    white:{hi:'#fffef4',base:'#ffefc4',shade:'#f0cd8c',line:'#07302c'},
+    black:{hi:'#23a088',base:'#0e5c52',shade:'#063a34',line:'#021a17',halo:'#ffdcae'}},
+  forest:{orn:'leaves',ornColor:'#7fb069',accent:'#d4a24a',
+    white:{hi:'#fdfbee',base:'#e6ebcb',shade:'#b9c490',line:'#1b3016'},
+    black:{hi:'#587a49',base:'#2b4226',shade:'#132010',line:'#070f05',halo:'#e2ecb8'}},
+  ocean:{orn:'waves',ornColor:'#f2a65a',accent:'#f2a65a',
+    white:{hi:'#f9feff',base:'#d6eef6',shade:'#9bc9da',line:'#06293a'},
+    black:{hi:'#3a84a2',base:'#12485f',shade:'#082a3a',line:'#031620',halo:'#c2eaf4'}},
+  midnight:{orn:'stars',ornColor:'#7ea3d6',accent:'#7ea3d6',
+    white:{hi:'#ffffff',base:'#e8eaf0',shade:'#a9aebc',line:'#10121a'},
+    black:{hi:'#59606f',base:'#242831',shade:'#0e1015',line:'#040508',halo:'#d2d9e8'}},
+  sunset:{orn:'sun',ornColor:'#ff9d4d',accent:'#ff9d4d',
+    white:{hi:'#fff8ee',base:'#ffdcb4',shade:'#f0aa80',line:'#3a1426'},
+    black:{hi:'#8a3c5c',base:'#3e1730',shade:'#1d0a16',line:'#10040b',halo:'#ffcca4'}}
+};
+
+// Piece images come from textures/<theme>/<color><type>.svg (e.g. textures/ocean/wK.svg).
+// If a file can't be loaded, or the theme is "custom", the piece is drawn from the
+// same generator the files were made with, so the board never shows blank squares.
+let customPal=null;
+function customPieceSet(){
+  const v=customPal;
+  if(!v)return PIECE_SETS.classic;
+  return {orn:'band',ornColor:v.accent,accent:v.accent,
+    white:{hi:mixHex(v.pieceWhiteFill,'#ffffff',0.6),base:v.pieceWhiteFill,shade:mixHex(v.pieceWhiteFill,v.pieceWhiteStroke,0.35),line:v.pieceWhiteStroke},
+    black:{hi:mixHex(v.pieceBlackFill,'#ffffff',0.25),base:v.pieceBlackFill,shade:mixHex(v.pieceBlackFill,'#000000',0.5),line:mixHex(v.pieceBlackFill,'#000000',0.6),halo:mixHex(v.light,'#ffffff',0.5)}};
+}
+function makePieceImg(color,type,cls){
+  const img=document.createElement('img');
+  img.className=cls;
+  img.alt='';
+  img.draggable=false;
+  const theme=currentTheme;
+  const generated=()=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(
+    buildPieceSvg(color,type,theme==='custom'?customPieceSet():(PIECE_SETS[theme]||PIECE_SETS.classic)));
+  if(theme==='custom'||!PIECE_SETS[theme]){img.src=generated();}
+  else{
+    img.src='textures/'+theme+'/'+color+type+'.svg';
+    img.onerror=()=>{img.onerror=null;img.src=generated();};
+  }
+  return img;
+}
+function preloadTextures(){
+  for(const theme of Object.keys(PIECE_SETS))
+    for(const c of ['w','b'])for(const t of ['K','Q','R','B','N','P'])
+      new Image().src='textures/'+theme+'/'+c+t+'.svg';
+}
+
+function inBounds(r,c){return r>=0&&r<8&&c>=0&&c<8;}
+
+class ChessBoard{
+  constructor(){
+    this.grid=Array.from({length:8},()=>Array(8).fill(null));
+    const back=['R','N','B','Q','K','B','N','R'];
+    for(let c=0;c<8;c++){
+      this.grid[0][c]={color:BLACK,type:back[c]};
+      this.grid[1][c]={color:BLACK,type:'P'};
+      this.grid[6][c]={color:WHITE,type:'P'};
+      this.grid[7][c]={color:WHITE,type:back[c]};
+    }
+    this.turn=WHITE;
+    this.castling={wk:true,wq:true,bk:true,bq:true};
+    this.enPassant=null;
+    this.halfmove=0;
+    this.history=[];
+  }
+  clone(){
+    const b=new ChessBoard();
+    b.grid=this.grid.map(row=>row.map(p=>p?{...p}:null));
+    b.turn=this.turn;
+    b.castling={...this.castling};
+    b.enPassant=this.enPassant?[...this.enPassant]:null;
+    b.halfmove=this.halfmove;
+    b.history=[];
+    return b;
+  }
+  findKing(color){
+    for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+      const p=this.grid[r][c];
+      if(p&&p.color===color&&p.type==='K')return [r,c];
+    }
+    return null;
+  }
+  isSquareAttacked(r,c,byColor){
+    const dir=byColor===WHITE?1:-1;
+    for(const dc of [-1,1]){
+      const rr=r+dir, cc=c+dc;
+      if(inBounds(rr,cc)){
+        const p=this.grid[rr][cc];
+        if(p&&p.color===byColor&&p.type==='P')return true;
+      }
+    }
+    for(const [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]){
+      const rr=r+dr, cc=c+dc;
+      if(inBounds(rr,cc)){
+        const p=this.grid[rr][cc];
+        if(p&&p.color===byColor&&p.type==='N')return true;
+      }
+    }
+    for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+      if(dr===0&&dc===0)continue;
+      const rr=r+dr, cc=c+dc;
+      if(inBounds(rr,cc)){
+        const p=this.grid[rr][cc];
+        if(p&&p.color===byColor&&p.type==='K')return true;
+      }
+    }
+    for(const [dr,dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]){
+      let rr=r+dr, cc=c+dc;
+      while(inBounds(rr,cc)){
+        const p=this.grid[rr][cc];
+        if(p){
+          if(p.color===byColor&&(p.type==='B'||p.type==='Q'))return true;
+          break;
+        }
+        rr+=dr;cc+=dc;
+      }
+    }
+    for(const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]){
+      let rr=r+dr, cc=c+dc;
+      while(inBounds(rr,cc)){
+        const p=this.grid[rr][cc];
+        if(p){
+          if(p.color===byColor&&(p.type==='R'||p.type==='Q'))return true;
+          break;
+        }
+        rr+=dr;cc+=dc;
+      }
+    }
+    return false;
+  }
+  isInCheck(color){
+    const k=this.findKing(color);
+    if(!k)return false;
+    const enemy=color===WHITE?BLACK:WHITE;
+    return this.isSquareAttacked(k[0],k[1],enemy);
+  }
+  pseudoMovesForPiece(r,c){
+    const p=this.grid[r][c];
+    if(!p)return [];
+    const {color,type}=p;
+    const moves=[];
+    if(type==='P'){
+      const dir=color===WHITE?-1:1;
+      const startRow=color===WHITE?6:1;
+      const promoRow=color===WHITE?0:7;
+      let rr=r+dir;
+      if(inBounds(rr,c)&&!this.grid[rr][c]){
+        if(rr===promoRow){
+          for(const promo of ['Q','R','B','N'])moves.push({fr:r,fc:c,tr:rr,tc:c,promotion:promo});
+        } else moves.push({fr:r,fc:c,tr:rr,tc:c});
+        if(r===startRow){
+          const rr2=r+2*dir;
+          if(inBounds(rr2,c)&&!this.grid[rr2][c])moves.push({fr:r,fc:c,tr:rr2,tc:c});
+        }
+      }
+      for(const dc of [-1,1]){
+        rr=r+dir; const cc=c+dc;
+        if(inBounds(rr,cc)){
+          const target=this.grid[rr][cc];
+          if(target&&target.color!==color){
+            if(rr===promoRow){
+              for(const promo of ['Q','R','B','N'])moves.push({fr:r,fc:c,tr:rr,tc:cc,promotion:promo,captured:target});
+            } else moves.push({fr:r,fc:c,tr:rr,tc:cc,captured:target});
+          } else if(this.enPassant&&this.enPassant[0]===rr&&this.enPassant[1]===cc){
+            moves.push({fr:r,fc:c,tr:rr,tc:cc,enPassant:true});
+          }
+        }
+      }
+    } else if(type==='N'){
+      for(const [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]){
+        const rr=r+dr, cc=c+dc;
+        if(inBounds(rr,cc)){
+          const target=this.grid[rr][cc];
+          if(!target||target.color!==color)moves.push({fr:r,fc:c,tr:rr,tc:cc,captured:target});
+        }
+      }
+    } else if(type==='B'||type==='R'||type==='Q'){
+      let dirs=[];
+      if(type==='B'||type==='Q')dirs=dirs.concat([[-1,-1],[-1,1],[1,-1],[1,1]]);
+      if(type==='R'||type==='Q')dirs=dirs.concat([[-1,0],[1,0],[0,-1],[0,1]]);
+      for(const [dr,dc] of dirs){
+        let rr=r+dr, cc=c+dc;
+        while(inBounds(rr,cc)){
+          const target=this.grid[rr][cc];
+          if(!target){moves.push({fr:r,fc:c,tr:rr,tc:cc});}
+          else{
+            if(target.color!==color)moves.push({fr:r,fc:c,tr:rr,tc:cc,captured:target});
+            break;
+          }
+          rr+=dr;cc+=dc;
+        }
+      }
+    } else if(type==='K'){
+      for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+        if(dr===0&&dc===0)continue;
+        const rr=r+dr, cc=c+dc;
+        if(inBounds(rr,cc)){
+          const target=this.grid[rr][cc];
+          if(!target||target.color!==color)moves.push({fr:r,fc:c,tr:rr,tc:cc,captured:target});
+        }
+      }
+      const enemy=color===WHITE?BLACK:WHITE;
+      const row=color===WHITE?7:0;
+      if(r===row&&c===4&&!this.isInCheck(color)){
+        const kFlag=color===WHITE?'wk':'bk';
+        if(this.castling[kFlag]&&!this.grid[row][5]&&!this.grid[row][6]){
+          if(!this.isSquareAttacked(row,5,enemy)&&!this.isSquareAttacked(row,6,enemy)){
+            moves.push({fr:r,fc:c,tr:row,tc:6,castle:true});
+          }
+        }
+        const qFlag=color===WHITE?'wq':'bq';
+        if(this.castling[qFlag]&&!this.grid[row][3]&&!this.grid[row][2]&&!this.grid[row][1]){
+          if(!this.isSquareAttacked(row,3,enemy)&&!this.isSquareAttacked(row,2,enemy)){
+            moves.push({fr:r,fc:c,tr:row,tc:2,castle:true});
+          }
+        }
+      }
+    }
+    return moves;
+  }
+  generatePseudoMoves(color){
+    const moves=[];
+    for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+      const p=this.grid[r][c];
+      if(p&&p.color===color)moves.push(...this.pseudoMovesForPiece(r,c));
+    }
+    return moves;
+  }
+  makeMove(m){
+    const p=this.grid[m.fr][m.fc];
+    const color=p.color, type=p.type;
+    const captured=this.grid[m.tr][m.tc];
+    this.history.push({
+      grid:this.grid.map(row=>row.map(x=>x?{...x}:null)),
+      turn:this.turn, castling:{...this.castling},
+      enPassant:this.enPassant?[...this.enPassant]:null, halfmove:this.halfmove
+    });
+    if(m.enPassant){
+      this.grid[m.fr][m.tc]=null;
+    }
+    this.grid[m.fr][m.fc]=null;
+    this.grid[m.tr][m.tc]=m.promotion?{color,type:m.promotion}:{color,type};
+    if(m.castle){
+      const row=m.fr;
+      if(m.tc===6){this.grid[row][5]=this.grid[row][7];this.grid[row][7]=null;}
+      else if(m.tc===2){this.grid[row][3]=this.grid[row][0];this.grid[row][0]=null;}
+    }
+    if(type==='K'){
+      if(color===WHITE){this.castling.wk=false;this.castling.wq=false;}
+      else{this.castling.bk=false;this.castling.bq=false;}
+    }
+    if(type==='R'){
+      if(m.fr===7&&m.fc===0)this.castling.wq=false;
+      else if(m.fr===7&&m.fc===7)this.castling.wk=false;
+      else if(m.fr===0&&m.fc===0)this.castling.bq=false;
+      else if(m.fr===0&&m.fc===7)this.castling.bk=false;
+    }
+    if(captured&&captured.type==='R'){
+      if(m.tr===7&&m.tc===0)this.castling.wq=false;
+      else if(m.tr===7&&m.tc===7)this.castling.wk=false;
+      else if(m.tr===0&&m.tc===0)this.castling.bq=false;
+      else if(m.tr===0&&m.tc===7)this.castling.bk=false;
+    }
+    if(type==='P'&&Math.abs(m.tr-m.fr)===2){
+      this.enPassant=[(m.tr+m.fr)/2, m.fc];
+    } else this.enPassant=null;
+    if(type==='P'||captured)this.halfmove=0; else this.halfmove++;
+    this.turn=this.turn===WHITE?BLACK:WHITE;
+  }
+  undoMove(){
+    const h=this.history.pop();
+    this.grid=h.grid; this.turn=h.turn; this.castling=h.castling;
+    this.enPassant=h.enPassant; this.halfmove=h.halfmove;
+  }
+  // A "null move" is the search-only fiction of passing your turn -- not a
+  // legal chess move, just a way to ask "if my opponent got a free tempo,
+  // would they even be able to hurt me?" for null-move pruning. Since no piece
+  // actually moves, we don't need the full grid-cloning machinery makeMove
+  // uses for undo -- just remember turn/en-passant and flip the side to move.
+  makeNullMove(){
+    if(!this.nullHistory)this.nullHistory=[];
+    this.nullHistory.push({turn:this.turn,enPassant:this.enPassant});
+    this.enPassant=null;
+    this.turn=this.turn===WHITE?BLACK:WHITE;
+  }
+  undoNullMove(){
+    const h=this.nullHistory.pop();
+    this.turn=h.turn;
+    this.enPassant=h.enPassant;
+  }
+  generateLegalMoves(color){
+    const legal=[];
+    for(const m of this.generatePseudoMoves(color)){
+      this.makeMove(m);
+      if(!this.isInCheck(color))legal.push(m);
+      this.undoMove();
+    }
+    return legal;
+  }
+  isCheckmate(color){return this.isInCheck(color)&&this.generateLegalMoves(color).length===0;}
+  isStalemate(color){return !this.isInCheck(color)&&this.generateLegalMoves(color).length===0;}
+}
+
+// --- Richer static evaluation ------------------------------------------------
+// Everything below is still a single evaluate(board) call, used identically by
+// both the main search and quiescence's stand-pat value -- deliberately not a
+// separate "fast eval" for quiescence, since two different eval functions for
+// the same position tends to reintroduce exactly the search instability
+// quiescence was built to fix. Tuned by hand (not self-play tuned), so treat
+// the specific weights as reasonable starting points rather than gospel.
+const MOBILITY_WEIGHTS={N:4,B:4,R:2,Q:1};
+const DOUBLED_PAWN_PENALTY=15;
+const ISOLATED_PAWN_PENALTY=12;
+const BISHOP_PAIR_BONUS=50;
+const ROOK_OPEN_FILE_BONUS=15;
+const ROOK_SEMI_OPEN_FILE_BONUS=8;
+const ROOK_SEVENTH_RANK_BONUS=20;
+const KING_SHIELD_PENALTY=18;
+const KING_OPEN_FILE_PENALTY=25;
+// Indexed directly by row (0=rank8 ... 7=rank1). White promotes toward row 0,
+// so its bonus climbs as row decreases; black's table is the mirror image.
+const PASSED_PAWN_BONUS_WHITE=[200,120,70,40,20,10,0,0];
+const PASSED_PAWN_BONUS_BLACK=[0,0,10,20,40,70,120,200];
+const TOTAL_NON_PAWN_MATERIAL=2*(2*PIECE_VALUES.N+2*PIECE_VALUES.B+2*PIECE_VALUES.R+PIECE_VALUES.Q);
+
+function evaluate(board){
+  let score=0;
+  let nonPawnMaterial=0;
+  const bishopCount={w:0,b:0};
+  const kingPos={w:null,b:null};
+  const pawnRows={w:[[],[],[],[],[],[],[],[]],b:[[],[],[],[],[],[],[],[]]};
+
+  // Pass 1: material + PST, plus collecting per-file pawn rows / bishop counts / king squares.
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=board.grid[r][c];
+    if(!p)continue;
+    const value=PIECE_VALUES[p.type];
+    const table=TABLES[p.type];
+    const bonus=p.color===WHITE?table[r][c]:table[7-r][c];
+    score+=p.color===WHITE?(value+bonus):-(value+bonus);
+
+    if(p.type==='P')pawnRows[p.color][c].push(r);
+    else if(p.type==='K')kingPos[p.color]=[r,c];
+    else nonPawnMaterial+=value;
+    if(p.type==='B')bishopCount[p.color]++;
+  }
+
+  // Bishop pair.
+  if(bishopCount.w>=2)score+=BISHOP_PAIR_BONUS;
+  if(bishopCount.b>=2)score-=BISHOP_PAIR_BONUS;
+
+  // Pass 2: mobility (minors/majors only -- pawn/king "mobility" isn't a meaningful
+  // activity signal the way it is for pieces) and rook file/rank activity.
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=board.grid[r][c];
+    if(!p)continue;
+    if(p.type==='N'||p.type==='B'||p.type==='R'||p.type==='Q'){
+      const count=board.pseudoMovesForPiece(r,c).length;
+      const bonus=count*MOBILITY_WEIGHTS[p.type];
+      score+=p.color===WHITE?bonus:-bonus;
+    }
+    if(p.type==='R'){
+      const enemy=p.color===WHITE?BLACK:WHITE;
+      const ownCount=pawnRows[p.color][c].length;
+      const enemyCount=pawnRows[enemy][c].length;
+      let bonus=0;
+      if(ownCount===0&&enemyCount===0)bonus+=ROOK_OPEN_FILE_BONUS;
+      else if(ownCount===0)bonus+=ROOK_SEMI_OPEN_FILE_BONUS;
+      const seventhRow=p.color===WHITE?1:6;
+      if(r===seventhRow)bonus+=ROOK_SEVENTH_RANK_BONUS;
+      score+=p.color===WHITE?bonus:-bonus;
+    }
+  }
+
+  // Pawn structure: doubled, isolated, passed -- all driven off the pawnRows
+  // table built in pass 1, so no extra full-board scans are needed here.
+  for(const color of [WHITE,BLACK]){
+    const sign=color===WHITE?1:-1;
+    const enemy=color===WHITE?BLACK:WHITE;
+    for(let f=0;f<8;f++){
+      const rows=pawnRows[color][f];
+      const count=rows.length;
+      if(count===0)continue;
+      if(count>1)score-=sign*DOUBLED_PAWN_PENALTY*(count-1);
+      const leftCount=f>0?pawnRows[color][f-1].length:0;
+      const rightCount=f<7?pawnRows[color][f+1].length:0;
+      if(leftCount===0&&rightCount===0)score-=sign*ISOLATED_PAWN_PENALTY*count;
+
+      for(const r of rows){
+        let blocked=false;
+        for(const nf of [f-1,f,f+1]){
+          if(nf<0||nf>7)continue;
+          for(const er of pawnRows[enemy][nf]){
+            if(color===WHITE?er<r:er>r){blocked=true;break;}
+          }
+          if(blocked)break;
+        }
+        if(!blocked){
+          const bonus=color===WHITE?PASSED_PAWN_BONUS_WHITE[r]:PASSED_PAWN_BONUS_BLACK[r];
+          score+=sign*bonus;
+        }
+      }
+    }
+  }
+
+  // King safety: pawn shield + open-file exposure, tapered down as material
+  // comes off the board since an exposed king matters far less in the endgame.
+  const phase=Math.max(0.25,Math.min(1,nonPawnMaterial/TOTAL_NON_PAWN_MATERIAL));
+  for(const color of [WHITE,BLACK]){
+    const kp=kingPos[color];
+    if(!kp)continue;
+    const sign=color===WHITE?1:-1;
+    const [kr,kc]=kp;
+    const forwardDir=color===WHITE?-1:1;
+    const shieldRow=kr+forwardDir;
+    let penalty=0;
+    for(const fc of [kc-1,kc,kc+1]){
+      if(fc<0||fc>7)continue;
+      const hasShieldPawn=shieldRow>=0&&shieldRow<8&&pawnRows[color][fc].includes(shieldRow);
+      if(!hasShieldPawn)penalty+=KING_SHIELD_PENALTY;
+    }
+    if(pawnRows[color][kc].length===0)penalty+=KING_OPEN_FILE_PENALTY;
+    score-=sign*penalty*phase;
+  }
+
+  return score;
+}
+function orderMoves(board,moves){
+  return moves.slice().sort((a,b)=>{
+    const sa=a.captured?PIECE_VALUES[a.captured.type]*10-PIECE_VALUES[board.grid[a.fr][a.fc].type]:0;
+    const sb=b.captured?PIECE_VALUES[b.captured.type]*10-PIECE_VALUES[board.grid[b.fr][b.fc].type]:0;
+    return sb-sa;
+  });
+}
+
+const KNIGHT_DELTAS=[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+const DIAG_DELTAS=[[-1,-1],[-1,1],[1,-1],[1,1]];
+const STRAIGHT_DELTAS=[[-1,0],[1,0],[0,-1],[0,1]];
+
+function pieceAttackers(grid,r,c,color){
+  const attackers=[];
+  const dir=color===WHITE?1:-1;
+  for(const dc of [-1,1]){
+    const rr=r+dir, cc=c+dc;
+    if(inBounds(rr,cc)){
+      const p=grid[rr][cc];
+      if(p&&p.color===color&&p.type==='P')attackers.push({r:rr,c:cc,type:'P',value:PIECE_VALUES.P});
+    }
+  }
+  for(const [dr,dc] of KNIGHT_DELTAS){
+    const rr=r+dr, cc=c+dc;
+    if(inBounds(rr,cc)){
+      const p=grid[rr][cc];
+      if(p&&p.color===color&&p.type==='N')attackers.push({r:rr,c:cc,type:'N',value:PIECE_VALUES.N});
+    }
+  }
+  for(const [dr,dc] of DIAG_DELTAS){
+    let rr=r+dr, cc=c+dc;
+    while(inBounds(rr,cc)){
+      const p=grid[rr][cc];
+      if(p){
+        if(p.color===color&&(p.type==='B'||p.type==='Q'))attackers.push({r:rr,c:cc,type:p.type,value:PIECE_VALUES[p.type]});
+        break;
+      }
+      rr+=dr;cc+=dc;
+    }
+  }
+  for(const [dr,dc] of STRAIGHT_DELTAS){
+    let rr=r+dr, cc=c+dc;
+    while(inBounds(rr,cc)){
+      const p=grid[rr][cc];
+      if(p){
+        if(p.color===color&&(p.type==='R'||p.type==='Q'))attackers.push({r:rr,c:cc,type:p.type,value:PIECE_VALUES[p.type]});
+        break;
+      }
+      rr+=dr;cc+=dc;
+    }
+  }
+  for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+    if(dr===0&&dc===0)continue;
+    const rr=r+dr, cc=c+dc;
+    if(inBounds(rr,cc)){
+      const p=grid[rr][cc];
+      if(p&&p.color===color&&p.type==='K')attackers.push({r:rr,c:cc,type:'K',value:PIECE_VALUES.K});
+    }
+  }
+  attackers.sort((a,b)=>a.value-b.value);
+  return attackers;
+}
+
+// Static Exchange Evaluation: "if I capture here, and both sides recapture with their
+// least valuable attacker each time until nobody wants to continue, what's the net
+// material swing?" Lets quiescence search skip captures that are obviously losing
+// (like grabbing a defended pawn with a queen) instead of exploring them many plies deep.
+function staticExchangeEval(board,move){
+  if(!move.captured&&!move.enPassant)return 0;
+  const targetR=move.tr, targetC=move.tc;
+  const grid=board.grid.map(row=>row.map(p=>p?{...p}:null));
+
+  let capturedValue;
+  if(move.enPassant){
+    capturedValue=PIECE_VALUES.P;
+    grid[move.fr][move.tc]=null;
+  } else {
+    capturedValue=PIECE_VALUES[move.captured.type];
+  }
+
+  const moverColor=grid[move.fr][move.fc].color;
+  const moverType=move.promotion||grid[move.fr][move.fc].type;
+  grid[move.fr][move.fc]=null;
+  grid[targetR][targetC]={color:moverColor,type:moverType};
+
+  const gains=[capturedValue];
+  let sideToMove=moverColor===WHITE?BLACK:WHITE;
+  let lastValue=PIECE_VALUES[moverType];
+
+  while(true){
+    const attackers=pieceAttackers(grid,targetR,targetC,sideToMove);
+    if(attackers.length===0)break;
+    const attacker=attackers[0];
+    gains.push(lastValue-gains[gains.length-1]);
+    if(Math.max(-gains[gains.length-2],gains[gains.length-1])<0)break;
+    grid[attacker.r][attacker.c]=null;
+    grid[targetR][targetC]={color:sideToMove,type:attacker.type};
+    lastValue=attacker.value;
+    sideToMove=sideToMove===WHITE?BLACK:WHITE;
+  }
+
+  for(let i=gains.length-1;i>0;i--){
+    gains[i-1]=-Math.max(-gains[i-1],gains[i]);
+  }
+  return gains[0];
+}
+
+// Global search deadline, checked periodically inside the recursive search itself (not just
+// between top-level moves). Without this, a single pathological branch (e.g. a chaotic
+// position where quiescence explores many roughly-equal captures) could blow straight through
+// the intended time budget with no way to interrupt it mid-flight.
+let searchDeadline=Infinity;
+let searchNodeCount=0;
+const NODE_CHECK_INTERVAL=1024;
+class SearchTimeoutSignal{}
+
+function checkSearchTime(){
+  searchNodeCount++;
+  if((searchNodeCount&(NODE_CHECK_INTERVAL-1))===0){
+    if(Date.now()>searchDeadline)throw new SearchTimeoutSignal();
+  }
+}
+
+// Capture-only search at leaf nodes, to avoid the "horizon effect" (e.g. stopping
+// analysis right before an obvious recapture and misjudging the position).
+// While in check, all legal replies are considered (you can't "stand pat" out of check).
+const QUIESCENCE_MAX_PLY=10;
+function quiescence(board,alpha,beta,maximizing,colorToMove,qDepth){
+  checkSearchTime();
+  qDepth=qDepth||0;
+  const inCheck=board.isInCheck(colorToMove);
+  let standPat=null;
+
+  if(!inCheck){
+    standPat=evaluate(board);
+    if(maximizing){
+      if(standPat>=beta)return standPat;
+      if(standPat>alpha)alpha=standPat;
+    } else {
+      if(standPat<=alpha)return standPat;
+      if(standPat<beta)beta=standPat;
+    }
+  }
+
+  if(qDepth>=QUIESCENCE_MAX_PLY)return evaluate(board);
+
+  let moves=inCheck
+    ? board.generateLegalMoves(colorToMove)
+    : board.generateLegalMoves(colorToMove).filter(m=>{
+        if(m.promotion)return true;
+        if(m.captured||m.enPassant)return staticExchangeEval(board,m)>=0;
+        return false;
+      });
+
+  if(moves.length===0){
+    if(inCheck)return maximizing?(-99999-qDepth):(99999+qDepth);
+    return standPat;
+  }
+
+  moves=orderMoves(board,moves);
+  const nextColor=colorToMove===WHITE?BLACK:WHITE;
+
+  if(maximizing){
+    let best=inCheck?-Infinity:standPat;
+    for(const m of moves){
+      board.makeMove(m);
+      let score;
+      try{
+        score=quiescence(board,alpha,beta,false,nextColor,qDepth+1);
+      }finally{
+        board.undoMove();
+      }
+      if(score>best)best=score;
+      if(best>alpha)alpha=best;
+      if(alpha>=beta)break;
+    }
+    return best;
+  } else {
+    let best=inCheck?Infinity:standPat;
+    for(const m of moves){
+      board.makeMove(m);
+      let score;
+      try{
+        score=quiescence(board,alpha,beta,true,nextColor,qDepth+1);
+      }finally{
+        board.undoMove();
+      }
+      if(score<best)best=score;
+      if(best<beta)beta=best;
+      if(beta<=alpha)break;
+    }
+    return best;
+  }
+}
+
+function minimax(board,depth,alpha,beta,maximizing,colorToMove,allowNull){
+  if(allowNull===undefined)allowNull=true;
+  checkSearchTime();
+  const key=computeZobristKey(board);
+  const ttEntry=TT.get(key);
+  let ttMove=null;
+  if(ttEntry){
+    ttMove=ttEntry.bestMove;
+    if(ttEntry.depth>=depth){
+      if(ttEntry.flag==='exact')return ttEntry.score;
+      if(ttEntry.flag==='lower'&&ttEntry.score>=beta)return ttEntry.score;
+      if(ttEntry.flag==='upper'&&ttEntry.score<=alpha)return ttEntry.score;
+    }
+  }
+
+  const legal=board.generateLegalMoves(colorToMove);
+  if(legal.length===0){
+    if(board.isInCheck(colorToMove))return maximizing?-99999-depth:99999+depth;
+    return 0;
+  }
+  if(depth===0){
+    return quiescence(board,alpha,beta,maximizing,colorToMove,0);
+  }
+
+  const inCheck=board.isInCheck(colorToMove);
+
+  // Null-move pruning: skip it near the leaves (not enough depth left for the
+  // reduction to make sense), while in check (passing while in check isn't a
+  // real position), right after another null move (two in a row proves
+  // nothing new), or in king+pawn-only positions (zugzwang risk, see above).
+  if(allowNull&&depth>=3&&!inCheck&&hasNonPawnMaterial(board,colorToMove)){
+    const R=depth>6?3:2;
+    const reducedDepth=depth-1-R;
+    if(reducedDepth>=0){
+      const nextColorForNull=colorToMove===WHITE?BLACK:WHITE;
+      board.makeNullMove();
+      let nullScore;
+      try{
+        nullScore=minimax(board,reducedDepth,alpha,beta,!maximizing,nextColorForNull,false);
+      }finally{
+        board.undoNullMove();
+      }
+      if(maximizing&&nullScore>=beta)return beta;
+      if(!maximizing&&nullScore<=alpha)return alpha;
+    }
+  }
+
+  const ordered=orderMovesForSearch(board,legal,depth,ttMove);
+  const nextColor=colorToMove===WHITE?BLACK:WHITE;
+  let bestMoveHere=ordered[0];
+  let cutoff=false;
+
+  if(maximizing){
+    let maxEval=-Infinity;
+    let moveIndex=0;
+    for(const m of ordered){
+      board.makeMove(m);
+      const isQuiet=!(m.captured||m.enPassant||m.promotion);
+      const givesCheck=board.isInCheck(nextColor);
+      const reduction=(moveIndex>=3&&depth>=3&&isQuiet&&!givesCheck)?1:0;
+      let ev;
+      try{
+        if(reduction>0){
+          ev=minimax(board,depth-1-reduction,alpha,beta,false,nextColor,true);
+          if(ev>alpha){
+            ev=minimax(board,depth-1,alpha,beta,false,nextColor,true);
+          }
+        } else {
+          ev=minimax(board,depth-1,alpha,beta,false,nextColor,true);
+        }
+      }finally{
+        board.undoMove();
+      }
+      if(ev>maxEval){maxEval=ev;bestMoveHere=m;}
+      alpha=Math.max(alpha,ev);
+      if(beta<=alpha){
+        recordCutoff(board,m,depth);
+        cutoff=true;
+        moveIndex++;
+        break;
+      }
+      moveIndex++;
+    }
+    ttStore(key,depth,maxEval,cutoff?'lower':'exact',bestMoveHere);
+    return maxEval;
+  } else {
+    let minEval=Infinity;
+    let moveIndex=0;
+    for(const m of ordered){
+      board.makeMove(m);
+      const isQuiet=!(m.captured||m.enPassant||m.promotion);
+      const givesCheck=board.isInCheck(nextColor);
+      const reduction=(moveIndex>=3&&depth>=3&&isQuiet&&!givesCheck)?1:0;
+      let ev;
+      try{
+        if(reduction>0){
+          ev=minimax(board,depth-1-reduction,alpha,beta,true,nextColor,true);
+          if(ev<beta){
+            ev=minimax(board,depth-1,alpha,beta,true,nextColor,true);
+          }
+        } else {
+          ev=minimax(board,depth-1,alpha,beta,true,nextColor,true);
+        }
+      }finally{
+        board.undoMove();
+      }
+      if(ev<minEval){minEval=ev;bestMoveHere=m;}
+      beta=Math.min(beta,ev);
+      if(beta<=alpha){
+        recordCutoff(board,m,depth);
+        cutoff=true;
+        moveIndex++;
+        break;
+      }
+      moveIndex++;
+    }
+    ttStore(key,depth,minEval,cutoff?'upper':'exact',bestMoveHere);
+    return minEval;
+  }
+}
+
+function movesEqual(a,b){
+  return a&&b&&a.fr===b.fr&&a.fc===b.fc&&a.tr===b.tr&&a.tc===b.tc&&a.promotion===b.promotion;
+}
+
+// Null-move pruning assumes "if my opponent got a free extra move and still
+// can't hurt me, I don't need to search further here." That assumption is
+// famously false in zugzwang -- positions (almost always king+pawn endgames)
+// where any move actually WORSENS your position and passing would be the only
+// good option. Since real chess never lets you pass, we just refuse to try
+// the null-move shortcut whenever the side to move has nothing but pawns and
+// a king left, which is where zugzwang overwhelmingly occurs in practice.
+function hasNonPawnMaterial(board,color){
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=board.grid[r][c];
+    if(p&&p.color===color&&(p.type==='N'||p.type==='B'||p.type==='R'||p.type==='Q'))return true;
+  }
+  return false;
+}
+
+// --- Zobrist hashing -------------------------------------------------------
+// Each position gets a hash key built by XORing together random numbers keyed
+// by "piece X on square Y", plus side-to-move / castling-rights / en-passant-file
+// keys. XOR means the same position always produces the same key regardless of
+// how it was reached, which is exactly what a transposition table needs. We use
+// two independent 32-bit lanes (hi/lo) XORed together rather than a single
+// 32-bit key or BigInt: plain 32-bit keeps collisions uncomfortably likely once
+// the table holds more than a few thousand entries, while BigInt XOR is
+// noticeably slower in JS for something called on every single search node.
+function randomUint32(){
+  return (Math.random()*0x100000000)>>>0;
+}
+const ZOBRIST_PIECES={};
+for(const color of [WHITE,BLACK]){
+  ZOBRIST_PIECES[color]={};
+  for(const type of ['P','N','B','R','Q','K']){
+    ZOBRIST_PIECES[color][type]=[];
+    for(let sq=0;sq<64;sq++){
+      ZOBRIST_PIECES[color][type].push({hi:randomUint32(),lo:randomUint32()});
+    }
+  }
+}
+const ZOBRIST_SIDE={hi:randomUint32(),lo:randomUint32()};
+const ZOBRIST_CASTLING={
+  wk:{hi:randomUint32(),lo:randomUint32()},
+  wq:{hi:randomUint32(),lo:randomUint32()},
+  bk:{hi:randomUint32(),lo:randomUint32()},
+  bq:{hi:randomUint32(),lo:randomUint32()}
+};
+const ZOBRIST_EP_FILE=[];
+for(let f=0;f<8;f++)ZOBRIST_EP_FILE.push({hi:randomUint32(),lo:randomUint32()});
+
+// Recomputed from scratch rather than maintained incrementally on make/unmake.
+// That's a deliberate simplicity-over-speed tradeoff: an incremental hash needs
+// correct XOR bookkeeping threaded through every branch of makeMove/undoMove
+// (normal moves, captures, castling, en passant, promotion), and a subtle bug
+// there silently corrupts the whole transposition table. A full recompute is
+// one flat 64-square loop -- cheap next to move generation, which already does
+// comparable work -- and it can't get out of sync with the real position.
+function computeZobristKey(board){
+  let hi=0,lo=0;
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=board.grid[r][c];
+    if(p){
+      const z=ZOBRIST_PIECES[p.color][p.type][r*8+c];
+      hi^=z.hi;lo^=z.lo;
+    }
+  }
+  if(board.turn===BLACK){hi^=ZOBRIST_SIDE.hi;lo^=ZOBRIST_SIDE.lo;}
+  if(board.castling.wk){hi^=ZOBRIST_CASTLING.wk.hi;lo^=ZOBRIST_CASTLING.wk.lo;}
+  if(board.castling.wq){hi^=ZOBRIST_CASTLING.wq.hi;lo^=ZOBRIST_CASTLING.wq.lo;}
+  if(board.castling.bk){hi^=ZOBRIST_CASTLING.bk.hi;lo^=ZOBRIST_CASTLING.bk.lo;}
+  if(board.castling.bq){hi^=ZOBRIST_CASTLING.bq.hi;lo^=ZOBRIST_CASTLING.bq.lo;}
+  if(board.enPassant){
+    const z=ZOBRIST_EP_FILE[board.enPassant[1]];
+    hi^=z.hi;lo^=z.lo;
+  }
+  return ((hi>>>0).toString(36))+'_'+((lo>>>0).toString(36));
+}
+
+// --- Transposition table ----------------------------------------------------
+// Keyed by Zobrist hash. Stores the score/depth/bound-type/best-move found last
+// time we searched this exact position. Two payoffs: (1) if we reach the same
+// position again at >= the same depth, we can reuse the stored score outright
+// instead of re-searching; (2) even when the stored depth is too shallow to
+// reuse directly, the stored best move is a great first guess to try, which is
+// what makes alpha-beta cutoffs happen earlier. Persists across moves within a
+// game (transpositions do happen move-to-move, not just within one search) and
+// is cleared on a new game or once it gets too large.
+const TT=new Map();
+const TT_MAX_ENTRIES=300000;
+function ttStore(key,depth,score,flag,bestMove){
+  if(TT.size>=TT_MAX_ENTRIES)TT.clear();
+  const existing=TT.get(key);
+  if(!existing||depth>=existing.depth){
+    TT.set(key,{depth,score,flag,bestMove});
+  }
+}
+
+// --- Move ordering: killers + history ---------------------------------------
+// Killer moves: quiet (non-capture) moves that caused a beta cutoff elsewhere
+// at the same remaining depth. Sibling nodes tend to share good replies (e.g.
+// "block this check" works regardless of which specific line led here), so
+// trying killers early prunes a lot without costing anything to compute.
+// History heuristic: a running tally of how often a given piece-type-to-square
+// quiet move has caused cutoffs anywhere in the current search, weighted by
+// depth^2 so cutoffs found deeper (harder-won) count for more.
+let killerMoves=[];
+let historyTable=new Map();
+
+function historyKey(color,type,tr,tc){
+  return color+type+tr+tc;
+}
+function recordCutoff(board,move,depth){
+  if(move.captured||move.enPassant||move.promotion)return; // captures ordered by MVV-LVA/SEE instead
+  if(!killerMoves[depth])killerMoves[depth]=[];
+  const k=killerMoves[depth];
+  if(!movesEqual(k[0],move)){
+    k[1]=k[0];
+    k[0]=move;
+  }
+  const piece=board.grid[move.fr][move.fc];
+  if(piece){
+    const key=historyKey(piece.color,piece.type,move.tr,move.tc);
+    historyTable.set(key,(historyTable.get(key)||0)+depth*depth);
+  }
+}
+
+// Combined ordering used inside the main search (not quiescence, which already
+// has its own MVV-LVA + SEE-filtered ordering that doesn't need killers/history
+// since it only ever looks at captures). Priority: TT's remembered best move,
+// then captures/promotions by MVV-LVA, then killer moves for this depth, then
+// everything else by history score.
+function orderMovesForSearch(board,moves,depth,ttMove){
+  const killers=killerMoves[depth]||[];
+  return moves.map(m=>{
+    let score;
+    if(ttMove&&movesEqual(m,ttMove)){
+      score=1000000;
+    } else if(m.captured||m.enPassant||m.promotion){
+      const victim=m.captured?PIECE_VALUES[m.captured.type]:(m.enPassant?PIECE_VALUES.P:0);
+      const attacker=PIECE_VALUES[board.grid[m.fr][m.fc].type];
+      const promoBonus=m.promotion?PIECE_VALUES[m.promotion]:0;
+      score=100000+victim*10-attacker+promoBonus;
+    } else if(killers[0]&&movesEqual(m,killers[0])){
+      score=90000;
+    } else if(killers[1]&&movesEqual(m,killers[1])){
+      score=89000;
+    } else {
+      const piece=board.grid[m.fr][m.fc];
+      score=historyTable.get(historyKey(piece.color,piece.type,m.tr,m.tc))||0;
+    }
+    return {m,score};
+  }).sort((a,b)=>b.score-a.score).map(x=>x.m);
+}
+
+// --- Opening book ------------------------------------------------------
+// Keyed by the comma-joined UCI move sequence played so far from the start
+// position (not a Zobrist hash -- our Zobrist tables are randomly reseeded
+// every page load, so they can't key static embedded data across sessions).
+// Every line here was validated programmatically against the real move
+// generator before shipping: replayed from the start position ply by ply,
+// confirming each move in a key's own path is legal, and that every
+// candidate move offered at that key is legal in the resulting position.
+const OPENING_BOOK = {
+  "": ["e2e4","d2d4","g1f3","c2c4"],
+
+  "e2e4": ["e7e5","c7c5","e7e6","c7c6","d7d5","g8f6"],
+
+  "e2e4,e7e5": ["g1f3","f1c4","b1c3"],
+  "e2e4,e7e5,g1f3": ["b8c6","g8f6","d7d6"],
+  "e2e4,e7e5,g1f3,b8c6": ["f1b5","f1c4","d2d4","b1c3"],
+  "e2e4,e7e5,g1f3,b8c6,f1b5": ["a7a6","g8f6","f8c5"],
+  "e2e4,e7e5,g1f3,b8c6,f1b5,a7a6": ["b5a4","b5c6"],
+  "e2e4,e7e5,g1f3,b8c6,f1b5,a7a6,b5a4": ["g8f6","f7f5"],
+  "e2e4,e7e5,g1f3,b8c6,f1b5,a7a6,b5a4,g8f6": ["e1g1","d2d3"],
+  "e2e4,e7e5,g1f3,b8c6,f1c4": ["f8c5","g8f6"],
+  "e2e4,e7e5,g1f3,b8c6,f1c4,f8c5": ["c2c3","d2d3","e1g1"],
+  "e2e4,e7e5,g1f3,b8c6,f1c4,f8c5,c2c3": ["g8f6"],
+  "e2e4,e7e5,g1f3,b8c6,f1c4,g8f6": ["d2d3","e1g1"],
+  "e2e4,e7e5,g1f3,b8c6,d2d4": ["e5d4"],
+  "e2e4,e7e5,g1f3,b8c6,d2d4,e5d4": ["f3d4"],
+  "e2e4,e7e5,g1f3,g8f6": ["f3e5","b1c3","d2d4"],
+  "e2e4,e7e5,g1f3,g8f6,f3e5": ["d7d6"],
+  "e2e4,e7e5,g1f3,g8f6,f3e5,d7d6": ["e5f3"],
+  "e2e4,e7e5,g1f3,g8f6,f3e5,d7d6,e5f3": ["f6e4"],
+
+  "e2e4,c7c5": ["g1f3","b1c3"],
+  "e2e4,c7c5,g1f3": ["d7d6","b8c6","e7e6","g8f6"],
+  "e2e4,c7c5,g1f3,d7d6": ["d2d4"],
+  "e2e4,c7c5,g1f3,d7d6,d2d4": ["c5d4"],
+  "e2e4,c7c5,g1f3,d7d6,d2d4,c5d4": ["f3d4"],
+  "e2e4,c7c5,g1f3,d7d6,d2d4,c5d4,f3d4": ["g8f6"],
+  "e2e4,c7c5,g1f3,d7d6,d2d4,c5d4,f3d4,g8f6": ["b1c3"],
+  "e2e4,c7c5,g1f3,b8c6": ["d2d4"],
+  "e2e4,c7c5,g1f3,b8c6,d2d4": ["c5d4"],
+  "e2e4,c7c5,g1f3,b8c6,d2d4,c5d4": ["f3d4"],
+  "e2e4,c7c5,g1f3,b8c6,d2d4,c5d4,f3d4": ["g8f6"],
+  "e2e4,c7c5,g1f3,e7e6": ["d2d4"],
+  "e2e4,c7c5,g1f3,e7e6,d2d4": ["c5d4"],
+  "e2e4,c7c5,g1f3,e7e6,d2d4,c5d4": ["f3d4"],
+
+  "e2e4,e7e6": ["d2d4"],
+  "e2e4,e7e6,d2d4": ["d7d5"],
+  "e2e4,e7e6,d2d4,d7d5": ["b1c3","b1d2","e4e5"],
+  "e2e4,e7e6,d2d4,d7d5,b1c3": ["g8f6","f8b4"],
+  "e2e4,e7e6,d2d4,d7d5,b1c3,g8f6": ["c1g5","e4e5"],
+
+  "e2e4,c7c6": ["d2d4"],
+  "e2e4,c7c6,d2d4": ["d7d5"],
+  "e2e4,c7c6,d2d4,d7d5": ["b1c3","b1d2","e4e5","e4d5"],
+  "e2e4,c7c6,d2d4,d7d5,b1c3": ["d5e4"],
+  "e2e4,c7c6,d2d4,d7d5,b1c3,d5e4": ["c3e4"],
+
+  "e2e4,d7d5": ["e4d5"],
+  "e2e4,d7d5,e4d5": ["d8d5"],
+  "e2e4,d7d5,e4d5,d8d5": ["b1c3"],
+  "e2e4,d7d5,e4d5,d8d5,b1c3": ["d5a5"],
+
+  "e2e4,g8f6": ["e4e5"],
+  "e2e4,g8f6,e4e5": ["f6d5"],
+  "e2e4,g8f6,e4e5,f6d5": ["d2d4"],
+
+  "d2d4": ["d7d5","g8f6","e7e6","c7c5"],
+  "d2d4,d7d5": ["c2c4","g1f3"],
+  "d2d4,d7d5,c2c4": ["e7e6","c7c6","d5c4"],
+  "d2d4,d7d5,c2c4,e7e6": ["b1c3","g1f3"],
+  "d2d4,d7d5,c2c4,e7e6,b1c3": ["g8f6"],
+  "d2d4,d7d5,c2c4,e7e6,b1c3,g8f6": ["c1g5","g1f3"],
+  "d2d4,d7d5,c2c4,c7c6": ["g1f3","b1c3"],
+  "d2d4,d7d5,c2c4,c7c6,g1f3": ["g8f6"],
+  "d2d4,d7d5,c2c4,c7c6,g1f3,g8f6": ["b1c3"],
+  "d2d4,d7d5,c2c4,d5c4": ["g1f3","e2e4"],
+  "d2d4,d7d5,c2c4,d5c4,g1f3": ["g8f6"],
+
+  "d2d4,g8f6": ["c2c4","g1f3"],
+  "d2d4,g8f6,c2c4": ["e7e6","g7g6","c7c5"],
+  "d2d4,g8f6,c2c4,e7e6": ["b1c3","g1f3"],
+  "d2d4,g8f6,c2c4,e7e6,b1c3": ["f8b4"],
+  "d2d4,g8f6,c2c4,e7e6,g1f3": ["b7b6","c7c5"],
+  "d2d4,g8f6,c2c4,g7g6": ["b1c3"],
+  "d2d4,g8f6,c2c4,g7g6,b1c3": ["f8g7","d7d5"],
+  "d2d4,g8f6,c2c4,g7g6,b1c3,f8g7": ["e2e4"],
+  "d2d4,g8f6,c2c4,g7g6,b1c3,f8g7,e2e4": ["d7d6"],
+  "d2d4,g8f6,c2c4,c7c5": ["d4d5"],
+
+  "d2d4,g8f6,g1f3": ["e7e6","g7g6","d7d5"],
+  "d2d4,d7d5,g1f3": ["g8f6","c7c5"],
+  "d2d4,d7d5,g1f3,g8f6": ["c1f4","e2e3","c1g5"],
+
+  "d2d4,e7e6": ["c2c4","g1f3"],
+  "d2d4,e7e6,c2c4": ["g8f6","d7d5"],
+
+  "d2d4,c7c5": ["d4d5"],
+  "d2d4,c7c5,d4d5": ["g8f6","e7e5"],
+
+  "g1f3": ["d7d5","g8f6","c7c5"],
+  "g1f3,d7d5": ["d2d4","c2c4"],
+  "g1f3,g8f6": ["c2c4","d2d4"],
+
+  "c2c4": ["e7e5","g8f6","c7c5","e7e6"],
+  "c2c4,e7e5": ["b1c3"],
+  "c2c4,g8f6": ["b1c3","g1f3"],
+  "c2c4,c7c5": ["g1f3","b1c3"]
+};
+
+function moveToUci(m){
+  const files='abcdefgh';
+  let s=files[m.fc]+(8-m.fr)+files[m.tc]+(8-m.tr);
+  if(m.promotion)s+=m.promotion.toLowerCase();
+  return s;
+}
+function findMoveByUci(legalMoves,uciStr){
+  const files='abcdefgh';
+  const fc=files.indexOf(uciStr[0]);
+  const fr=8-parseInt(uciStr[1],10);
+  const tc=files.indexOf(uciStr[2]);
+  const tr=8-parseInt(uciStr[3],10);
+  const promo=uciStr.length>4?uciStr[4].toUpperCase():null;
+  return legalMoves.find(m=>m.fr===fr&&m.fc===fc&&m.tr===tr&&m.tc===tc&&(m.promotion||null)===(promo||null))||null;
+}
+function getBookMove(board,color,moveSequenceKey){
+  const candidates=OPENING_BOOK[moveSequenceKey];
+  if(!candidates||candidates.length===0)return null;
+  const legal=board.generateLegalMoves(color);
+  const validCandidates=candidates.map(u=>findMoveByUci(legal,u)).filter(Boolean);
+  if(validCandidates.length===0)return null;
+  return validCandidates[Math.floor(Math.random()*validCandidates.length)];
+}
+
+// --- Skill-level throttling ----------------------------------------------
+// The strength dropdown's value (1-4) doubles as a skill-level key here.
+// Depth alone is a poor way to emulate a weaker player: a shallow-but-perfect
+// search still finds every tactic within its horizon and never "just misses"
+// something the way a human would, which reads as strangely precise rather
+// than genuinely weak. Two extra mechanisms close that gap:
+//  - evalNoise: randomly jitters each candidate move's score before ranking,
+//    so even the "best" pick isn't always objectively optimal.
+//  - blunderChance/cpWindow: occasionally (more often at lower levels) plays
+//    a deliberately worse move instead of the best one, sampled from
+//    alternatives that lose at most cpWindow centipawns -- plausible human
+//    inaccuracies, not random legal-move roulette.
+// bookChance is separate: the probability of consulting the opening book at
+// all when a position is in it, since a beginner engine "knowing" every book
+// line perfectly is its own tell.
+const SKILL_LEVELS={
+  1:{label:'Casual',blunderChance:0.35,cpWindow:250,evalNoise:120,bookChance:0.3},
+  2:{label:'Club',  blunderChance:0.18,cpWindow:150,evalNoise:60, bookChance:0.6},
+  3:{label:'Solid', blunderChance:0.05,cpWindow:70, evalNoise:20, bookChance:0.85},
+  4:{label:'Tough', blunderChance:0,   cpWindow:0,  evalNoise:0,  bookChance:1.0}
+};
+
+function applySkillSelection(scores,color,skillLevel){
+  const cfg=SKILL_LEVELS[skillLevel];
+  if(!cfg||(cfg.blunderChance<=0&&cfg.evalNoise<=0))return null;
+  const moverScore=(s)=>color===WHITE?s:-s;
+
+  let trueBest=scores[0];
+  for(const s of scores){
+    if(moverScore(s.score)>moverScore(trueBest.score))trueBest=s;
+  }
+  const trueBestMover=moverScore(trueBest.score);
+
+  if(cfg.blunderChance>0&&Math.random()<cfg.blunderChance){
+    const alternatives=scores.filter(s=>{
+      const ms=moverScore(s.score);
+      return ms<trueBestMover&&ms>=trueBestMover-cfg.cpWindow;
+    });
+    if(alternatives.length>0){
+      return alternatives[Math.floor(Math.random()*alternatives.length)];
+    }
+  }
+
+  if(cfg.evalNoise>0){
+    let best=null,bestNoisy=-Infinity;
+    for(const s of scores){
+      const noisy=moverScore(s.score)+(Math.random()*2-1)*cfg.evalNoise;
+      if(noisy>bestNoisy){bestNoisy=noisy;best=s;}
+    }
+    return best;
+  }
+  return trueBest;
+}
+
+// Iterative deepening: search depth 1, then 2, then 3... up to maxDepth (or until the
+// time budget runs out). Each iteration's best move is tried first in the next iteration,
+// which sharpens alpha-beta cutoffs considerably. Also lets us bail out early if a forced
+// mate is already found, or if a deeper pass is taking too long.
+function findBestMove(board,color,maxDepth,timeLimitMs,skillLevel){
+  timeLimitMs=timeLimitMs||4000;
+  const startTime=Date.now();
+  searchDeadline=startTime+timeLimitMs;
+  searchNodeCount=0;
+  killerMoves=[];
+  historyTable=new Map();
+  const maximizing=(color===WHITE);
+  const nextColor=color===WHITE?BLACK:WHITE;
+
+  let bestMoveOverall=null;
+  let bestScoreOverall=maximizing?-Infinity:Infinity;
+  let previousBestMove=null;
+  let lastCompleteScores=null;
+
+  outer:
+  for(let depth=1;depth<=maxDepth;depth++){
+    const rootKey=computeZobristKey(board);
+    const rootEntry=TT.get(rootKey);
+    const ttMove=previousBestMove||(rootEntry?rootEntry.bestMove:null);
+    let legal=orderMovesForSearch(board,board.generateLegalMoves(color),depth,ttMove);
+    if(legal.length===0)break;
+
+    let bestMoveThisDepth=null;
+    let bestScoreThisDepth=maximizing?-Infinity:Infinity;
+    let timedOut=false;
+    const scoresThisDepth=[];
+
+    for(const m of legal){
+      board.makeMove(m);
+      let score;
+      try{
+        score=minimax(board,depth-1,-Infinity,Infinity,!maximizing,nextColor);
+      }catch(e){
+        board.undoMove();
+        if(e instanceof SearchTimeoutSignal){timedOut=true;break outer;}
+        throw e;
+      }
+      board.undoMove();
+
+      scoresThisDepth.push({move:m,score});
+      if(maximizing&&score>bestScoreThisDepth){bestScoreThisDepth=score;bestMoveThisDepth=m;}
+      else if(!maximizing&&score<bestScoreThisDepth){bestScoreThisDepth=score;bestMoveThisDepth=m;}
+
+      if(Date.now()-startTime>timeLimitMs){timedOut=true;break;}
+    }
+
+    if(bestMoveThisDepth){
+      bestMoveOverall=bestMoveThisDepth;
+      bestScoreOverall=bestScoreThisDepth;
+      previousBestMove=bestMoveThisDepth;
+      ttStore(rootKey,depth,bestScoreThisDepth,'exact',bestMoveThisDepth);
+    }
+    if(!timedOut){
+      lastCompleteScores=scoresThisDepth;
+    }
+
+    if(timedOut)break;
+    if(Math.abs(bestScoreOverall)>90000)break; // forced mate found, no need to search deeper
+    if(Date.now()-startTime>timeLimitMs)break;
+  }
+
+  if(!bestMoveOverall)return null;
+
+  if(skillLevel&&lastCompleteScores&&lastCompleteScores.length>1){
+    const chosen=applySkillSelection(lastCompleteScores,color,skillLevel);
+    if(chosen)return {move:chosen.move,score:chosen.score};
+  }
+
+  return {move:bestMoveOverall,score:bestScoreOverall};
+}
+
+let board=new ChessBoard();
+let humanColor=WHITE;
+let engineDepth=3;
+let selected=null;
+let legalFromSelected=[];
+let gameOver=false;
+let moveNumber=1;
+let gameLog=[];
+let viewingBoard=null;
+let viewingIdx=null;
+let reviewInfo=[];
+let hintArrow=null;
+
+let clockEnabled=false;
+let whiteTimeMs=0;
+let blackTimeMs=0;
+let clockIntervalId=null;
+let lastTickTimestamp=null;
+
+const boardEl=document.getElementById('board');
+const statusEl=document.getElementById('status');
+const movelogEl=document.getElementById('movelog');
+const capturedWhiteEl=document.getElementById('capturedWhite');
+const capturedBlackEl=document.getElementById('capturedBlack');
+const promoModal=document.getElementById('promoModal');
+const promoBox=document.getElementById('promoBox');
+const reviewBtn=document.getElementById('reviewBtn');
+const reviewSummaryEl=document.getElementById('reviewSummary');
+const reviewListEl=document.getElementById('reviewList');
+const viewingBannerEl=document.getElementById('viewingBanner');
+const viewingBannerTextEl=document.getElementById('viewingBannerText');
+const backToLiveBtn=document.getElementById('backToLiveBtn');
+const clockCardEl=document.getElementById('clockCard');
+const clockWhiteEl=document.getElementById('clockWhite');
+const clockBlackEl=document.getElementById('clockBlack');
+const clockWhiteTimeEl=document.getElementById('clockWhiteTime');
+const clockBlackTimeEl=document.getElementById('clockBlackTime');
+
+function snapshotPosition(){
+  return {
+    grid: board.grid.map(row=>row.map(p=>p?{...p}:null)),
+    castling: {...board.castling},
+    enPassant: board.enPassant?[...board.enPassant]:null,
+    turn: board.turn
+  };
+}
+
+function boardFromSnapshot(snap){
+  const b=new ChessBoard();
+  b.grid=snap.grid.map(row=>row.map(p=>p?{...p}:null));
+  b.castling={...snap.castling};
+  b.enPassant=snap.enPassant?[...snap.enPassant]:null;
+  b.turn=snap.turn;
+  b.history=[];
+  return b;
+}
+
+// --- History navigation: click any past move to see the resulting position --
+function highlightViewedMove(idx){
+  document.querySelectorAll('.move-link.viewing').forEach(el=>el.classList.remove('viewing'));
+  if(idx===null)return;
+  document.querySelectorAll('.move-link[data-idx="'+idx+'"]').forEach(el=>el.classList.add('viewing'));
+  const cur=reviewListEl.querySelector('.move-link.viewing');
+  if(cur){const box=reviewListEl;const t=cur.offsetTop-box.offsetTop;if(t<box.scrollTop||t>box.scrollTop+box.clientHeight-24)box.scrollTop=t-60;}
+}
+function viewHistoricalPosition(idx){
+  const entry=gameLog[idx];
+  if(!entry)return;
+  const b=boardFromSnapshot(entry.before);
+  b.makeMove(entry.move);
+  viewingBoard=b;
+  viewingIdx=idx;
+  selected=null;
+  legalFromSelected=[];
+  const hint=reviewHintFor(idx);
+  hintArrow=hint?hint.arrow:null;
+  viewingBannerEl.classList.remove('hidden');
+  viewingBannerTextEl.textContent='Viewing position after move '+(idx+1)+' of '+gameLog.length+(hint?' \u00b7 '+hint.text:'');
+  render();
+  updateCaptured();
+  updateClockDisplay();
+  highlightViewedMove(idx);
+}
+function exitViewingMode(){
+  viewingBoard=null;
+  viewingIdx=null;
+  hintArrow=null;
+  viewingBannerEl.classList.add('hidden');
+  render();
+  updateCaptured();
+  updateClockDisplay();
+  highlightViewedMove(null);
+}
+
+// --- Clock -------------------------------------------------------------
+function formatClock(ms){
+  if(ms<0)ms=0;
+  const totalSeconds=Math.ceil(ms/1000);
+  const m=Math.floor(totalSeconds/60);
+  const s=totalSeconds%60;
+  return m+':'+String(s).padStart(2,'0');
+}
+function hasAnyMaterial(board,color){
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=board.grid[r][c];
+    if(p&&p.color===color&&p.type!=='K')return true;
+  }
+  return false;
+}
+function updateClockDisplay(){
+  if(!clockEnabled)return;
+  clockWhiteTimeEl.textContent=formatClock(whiteTimeMs);
+  clockBlackTimeEl.textContent=formatClock(blackTimeMs);
+  clockWhiteEl.classList.toggle('active',!gameOver&&!viewingBoard&&board.turn===WHITE);
+  clockBlackEl.classList.toggle('active',!gameOver&&!viewingBoard&&board.turn===BLACK);
+}
+function stopClock(){
+  if(clockIntervalId){clearInterval(clockIntervalId);clockIntervalId=null;}
+}
+function startClock(){
+  stopClock();
+  lastTickTimestamp=Date.now();
+  clockIntervalId=setInterval(tickClock,200);
+}
+function tickClock(){
+  if(!clockEnabled||gameOver){stopClock();return;}
+  const now=Date.now();
+  const delta=now-lastTickTimestamp;
+  lastTickTimestamp=now;
+  if(board.turn===WHITE)whiteTimeMs-=delta; else blackTimeMs-=delta;
+  if(whiteTimeMs<=0||blackTimeMs<=0){
+    whiteTimeMs=Math.max(0,whiteTimeMs);
+    blackTimeMs=Math.max(0,blackTimeMs);
+    updateClockDisplay();
+    const flaggedColor=whiteTimeMs<=0?WHITE:BLACK;
+    const winnerColor=flaggedColor===WHITE?BLACK:WHITE;
+    const winnerName=winnerColor===WHITE?'White':'Black';
+    if(!hasAnyMaterial(board,winnerColor)){
+      statusEl.textContent='Time expired, but the opponent has insufficient material to checkmate — draw.';
+    } else {
+      statusEl.textContent=(flaggedColor===WHITE?'White':'Black')+' ran out of time — '+winnerName+' wins.';
+      playSound('mate');
+    }
+    gameOver=true;
+    stopClock();
+    return;
+  }
+  updateClockDisplay();
+}
+
+// --- Rough Elo approximation from average centipawn loss ------------------
+// Not a rigorous rating -- there's no FIDE-equivalent way to derive one from
+// a single casual game against a hand-tuned engine. This is a ballpark
+// heuristic (logarithmic falloff, since going from "makes no mistakes" to
+// "makes small mistakes" costs far fewer rating points than going from
+// "makes small mistakes" to "makes large ones").
+function estimateElo(acpl){
+  if(acpl<=2)return 2600;
+  const raw=3000-500*Math.log2(1+acpl/8);
+  return Math.max(400,Math.min(2600,Math.round(raw/10)*10));
+}
+
+function displayToLogical(dr,dc){
+  return humanColor===BLACK ? [7-dr,7-dc] : [dr,dc];
+}
+function logicalToDisplay(r,c){
+  return humanColor===BLACK ? [7-r,7-c] : [r,c];
+}
+
+function animateMove(move){
+  const cellSize=64;
+  function getSquareEl(r,c){
+    const [dr,dc]=logicalToDisplay(r,c);
+    return boardEl.children[dr*8+dc];
+  }
+  function slide(fr,fc,tr,tc){
+    const destSq=getSquareEl(tr,tc);
+    if(!destSq)return;
+    const pieceEl=destSq.querySelector('.piece');
+    if(!pieceEl)return;
+    const flip=humanColor===BLACK?-1:1;
+    const dx=(fc-tc)*cellSize*flip;
+    const dy=(fr-tr)*cellSize*flip;
+    pieceEl.style.transition='none';
+    pieceEl.style.transform=`translate(${dx}px,${dy}px)`;
+    void pieceEl.offsetWidth;
+    pieceEl.style.transition='transform 180ms ease';
+    pieceEl.style.transform='translate(0,0)';
+  }
+  slide(move.fr,move.fc,move.tr,move.tc);
+  if(move.castle){
+    const row=move.fr;
+    if(move.tc===6) slide(row,7,row,5);
+    else if(move.tc===2) slide(row,0,row,3);
+  }
+  if(move.captured||move.enPassant){
+    const destSq=getSquareEl(move.tr,move.tc);
+    if(destSq){
+      destSq.classList.add('capture-flash');
+      setTimeout(()=>destSq.classList.remove('capture-flash'),320);
+    }
+  }
+}
+
+function squareName(r,c){
+  const files='abcdefgh';
+  return files[c]+(8-r);
+}
+
+function render(){
+  const displayBoard=viewingBoard||board;
+  boardEl.innerHTML='';
+  const kingInCheckColor=displayBoard.isInCheck(displayBoard.turn)?displayBoard.turn:null;
+  const kingPos=kingInCheckColor?displayBoard.findKing(kingInCheckColor):null;
+
+  for(let dr=0;dr<8;dr++){
+    for(let dc=0;dc<8;dc++){
+      const [r,c]=displayToLogical(dr,dc);
+      const sq=document.createElement('div');
+      sq.className='sq '+((r+c)%2===0?'light':'dark');
+      sq.dataset.r=r; sq.dataset.c=c;
+
+      if(selected&&selected[0]===r&&selected[1]===c)sq.classList.add('selected');
+      if(kingPos&&kingPos[0]===r&&kingPos[1]===c)sq.classList.add('in-check');
+
+      const p=displayBoard.grid[r][c];
+      if(p){
+        sq.appendChild(makePieceImg(p.color,p.type,'piece '+(p.color===WHITE?'white':'black')));
+      }
+
+      const target=legalFromSelected.find(m=>m.tr===r&&m.tc===c);
+      if(target){
+        if(p){
+          const ring=document.createElement('div');
+          ring.className='ring';
+          sq.appendChild(ring);
+        } else {
+          const dot=document.createElement('div');
+          dot.className='dot';
+          sq.appendChild(dot);
+        }
+      }
+
+      if(dc===0){
+        const rankLabel=document.createElement('span');
+        rankLabel.className='coord rank';
+        rankLabel.textContent=8-r;
+        sq.appendChild(rankLabel);
+      }
+      if(dr===7){
+        const fileLabel=document.createElement('span');
+        fileLabel.className='coord file';
+        fileLabel.textContent='abcdefgh'[c];
+        sq.appendChild(fileLabel);
+      }
+
+      sq.addEventListener('click',()=>onSquareClick(r,c));
+      boardEl.appendChild(sq);
+    }
+  }
+  drawHintArrow();
+  drawEvalBar();
+}
+
+// Green arrow showing the better move (review hint while viewing a past position).
+function drawHintArrow(){
+  const old=boardEl.querySelector('.hint-arrow');
+  if(old)old.remove();
+  if(!hintArrow||!viewingBoard)return;
+  const [fdr,fdc]=logicalToDisplay(hintArrow.fr,hintArrow.fc);
+  const [tdr,tdc]=logicalToDisplay(hintArrow.tr,hintArrow.tc);
+  const x1=fdc+0.5,y1=fdr+0.5,x2=tdc+0.5,y2=tdr+0.5;
+  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
+  const head=0.34,half=0.2;
+  const bx=x2-ux*head,by=y2-uy*head;
+  const svg='<svg class="hint-arrow" viewBox="0 0 8 8" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:6">'+
+    '<line x1="'+(x1+ux*0.18)+'" y1="'+(y1+uy*0.18)+'" x2="'+bx+'" y2="'+by+'" stroke="rgba(60,190,110,0.88)" stroke-width="0.16" stroke-linecap="round"/>'+
+    '<polygon points="'+x2+','+y2+' '+(bx-uy*half)+','+(by+ux*half)+' '+(bx+uy*half)+','+(by-ux*half)+'" fill="rgba(60,190,110,0.88)"/></svg>';
+  boardEl.insertAdjacentHTML('beforeend',svg);
+}
+
+function updateCaptured(){
+  const displayBoard=viewingBoard||board;
+  const allPieces={w:{P:8,N:2,B:2,R:2,Q:1},b:{P:8,N:2,B:2,R:2,Q:1}};
+  const onBoard={w:{P:0,N:0,B:0,R:0,Q:0},b:{P:0,N:0,B:0,R:0,Q:0}};
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=displayBoard.grid[r][c];
+    if(p&&p.type!=='K')onBoard[p.color][p.type]++;
+  }
+  capturedWhiteEl.innerHTML='';
+  capturedBlackEl.innerHTML='';
+  for(const type of ['Q','R','B','N','P']){
+    const missingWhite=allPieces.w[type]-onBoard.w[type];
+    const missingBlack=allPieces.b[type]-onBoard.b[type];
+    for(let i=0;i<missingWhite;i++){
+      capturedWhiteEl.appendChild(makePieceImg('w',type,'cap'));
+    }
+    for(let i=0;i<missingBlack;i++){
+      capturedBlackEl.appendChild(makePieceImg('b',type,'cap'));
+    }
+  }
+}
+
+function moveNotation(m){
+  const files='abcdefgh';
+  let s=files[m.fc]+(8-m.fr)+files[m.tc]+(8-m.tr);
+  if(m.promotion)s+='='+m.promotion;
+  return s;
+}
+
+function logMove(m,color,idx){
+  const linkHtml='<span class="move-link" data-idx="'+idx+'">'+moveNotation(m)+'</span>';
+  if(color===WHITE){
+    const div=document.createElement('div');
+    div.innerHTML='<b>'+moveNumber+'.</b> '+linkHtml;
+    div.dataset.num=moveNumber;
+    movelogEl.appendChild(div);
+  } else {
+    const last=movelogEl.lastElementChild;
+    if(last)last.innerHTML+=' &nbsp; '+linkHtml;
+    moveNumber++;
+  }
+  movelogEl.scrollTop=movelogEl.scrollHeight;
+}
+
+function checkGameEnd(){
+  const current=board.turn;
+  if(board.isCheckmate(current)){
+    const winner=current===WHITE?'Black':'White';
+    statusEl.textContent='Checkmate — '+winner+' wins.';
+    gameOver=true;
+    stopClock();
+    return true;
+  }
+  if(board.isStalemate(current)){
+    statusEl.textContent='Stalemate — draw.';
+    gameOver=true;
+    stopClock();
+    return true;
+  }
+  if(board.halfmove>=100){
+    statusEl.textContent='Draw by 50-move rule.';
+    gameOver=true;
+    stopClock();
+    return true;
+  }
+  return false;
+}
+
+function setStatusForTurn(){
+  const current=board.turn;
+  const name=current===WHITE?'White':'Black';
+  let text=name+' to move.';
+  if(board.isInCheck(current))text=name+' is in check.';
+  statusEl.textContent=text;
+}
+
+function onSquareClick(r,c){
+  if(gameOver)return;
+  if(viewingBoard)return;
+  if(board.turn!==humanColor)return;
+
+  if(selected){
+    const move=legalFromSelected.find(m=>m.tr===r&&m.tc===c);
+    if(move){
+      if(move.promotion){
+        showPromotionPicker(move.fr,move.fc,move.tr,move.tc);
+        return;
+      }
+      playMove(move);
+      return;
+    }
+  }
+
+  const p=board.grid[r][c];
+  if(p&&p.color===humanColor){
+    selected=[r,c];
+    legalFromSelected=board.generateLegalMoves(humanColor).filter(m=>m.fr===r&&m.fc===c);
+  } else {
+    selected=null;
+    legalFromSelected=[];
+  }
+  render();
+}
+
+function showPromotionPicker(fr,fc,tr,tc){
+  promoBox.innerHTML='';
+  const color=board.turn;
+  for(const type of ['Q','R','B','N']){
+    const div=document.createElement('div');
+    div.className='promo-piece';
+    div.appendChild(makePieceImg(color,type,'promo-img'));
+    div.addEventListener('click',()=>{
+      promoModal.classList.add('hidden');
+      const legal=board.generateLegalMoves(humanColor);
+      const move=legal.find(m=>m.fr===fr&&m.fc===fc&&m.tr===tr&&m.tc===tc&&m.promotion===type);
+      playMove(move);
+    });
+    promoBox.appendChild(div);
+  }
+  promoModal.classList.remove('hidden');
+}
+
+
+// --- Sound effects (synthesized, no files needed) ---------------------------
+let soundOn=true;
+try{soundOn=localStorage.getItem('stockfihSound')!=='off';}catch(e){}
+let audioCtx=null;
+function getAudio(){
+  if(!audioCtx){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return null;
+    audioCtx=new AC();
+  }
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  return audioCtx;
+}
+function sfxTone(ctx,t,freq,dur,vol,type,endFreq){
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type=type||'sine';
+  o.frequency.setValueAtTime(freq,t);
+  if(endFreq)o.frequency.exponentialRampToValueAtTime(endFreq,t+dur);
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(vol,t+0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g);g.connect(ctx.destination);
+  o.start(t);o.stop(t+dur+0.02);
+}
+function sfxNoise(ctx,t,dur,vol,freq,q){
+  const n=Math.floor(ctx.sampleRate*dur);
+  const buf=ctx.createBuffer(1,n,ctx.sampleRate);
+  const d=buf.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  const src=ctx.createBufferSource();
+  src.buffer=buf;
+  const f=ctx.createBiquadFilter();
+  f.type='bandpass';f.frequency.value=freq;f.Q.value=q||1;
+  const g=ctx.createGain();
+  g.gain.value=vol;
+  src.connect(f);f.connect(g);g.connect(ctx.destination);
+  src.start(t);
+}
+function playSound(kind){
+  if(!soundOn)return;
+  let ctx=null;
+  try{ctx=getAudio();}catch(e){return;}
+  if(!ctx)return;
+  const t=ctx.currentTime+0.01;
+  switch(kind){
+    case 'capture':
+      sfxNoise(ctx,t,0.09,1.1,1400,0.8);sfxTone(ctx,t,150,0.12,0.5,'sine',70);break;
+    case 'castle':
+      sfxNoise(ctx,t,0.05,0.7,900,1);sfxTone(ctx,t,160,0.07,0.3,'sine',90);
+      sfxNoise(ctx,t+0.11,0.05,0.7,900,1);sfxTone(ctx,t+0.11,160,0.07,0.3,'sine',90);break;
+    case 'check':
+      sfxNoise(ctx,t,0.05,0.6,900,1);
+      sfxTone(ctx,t+0.04,880,0.16,0.25,'triangle');sfxTone(ctx,t+0.14,660,0.2,0.22,'triangle');break;
+    case 'promote':
+      [523,659,784,1047].forEach((f,i)=>sfxTone(ctx,t+i*0.07,f,0.16,0.2,'triangle'));break;
+    case 'mate':
+      sfxTone(ctx,t,196,0.9,0.35,'sine');sfxTone(ctx,t,294,0.9,0.25,'sine');sfxTone(ctx,t+0.18,98,1.1,0.4,'sine');break;
+    case 'draw':
+      sfxTone(ctx,t,392,0.3,0.25,'triangle');sfxTone(ctx,t+0.2,330,0.5,0.25,'triangle');break;
+    default:
+      sfxNoise(ctx,t,0.05,0.7,900,1);sfxTone(ctx,t,180,0.08,0.3,'sine',100);
+  }
+}
+function soundKindFor(move){
+  if(move.castle)return 'castle';
+  if(move.promotion)return 'promote';
+  if(move.captured||move.enPassant)return 'capture';
+  return 'move';
+}
+// Call after a move is on the board. Returns true if the game ended.
+function afterMoveSound(kind){
+  if(checkGameEnd()){
+    playSound(board.isInCheck(board.turn)?'mate':'draw');
+    return true;
+  }
+  playSound(board.isInCheck(board.turn)?'check':kind);
+  return false;
+}
+const soundSelectEl=document.getElementById('soundSelect');
+soundSelectEl.value=soundOn?'on':'off';
+soundSelectEl.addEventListener('change',()=>{
+  soundOn=soundSelectEl.value==='on';
+  try{localStorage.setItem('stockfihSound',soundOn?'on':'off');}catch(e){}
+  if(soundOn)playSound('move');
+});
+
+
+function playMove(move){
+  const color=board.turn;
+  const sfx=soundKindFor(move);
+  const before=snapshotPosition();
+  board.makeMove(move);
+  gameLog.push({before,move,color});
+  logMove(move,color,gameLog.length-1);
+  selected=null;
+  legalFromSelected=[];
+  render();
+  animateMove(move);
+  updateCaptured();
+  updateClockDisplay();
+  if(afterMoveSound(sfx))return;
+  setStatusForTurn();
+  if(board.turn!==humanColor){
+    statusEl.textContent='Engine is thinking...';
+    setTimeout(engineMove,50);
+  }
+}
+
+// --- Stockfish bridge ------------------------------------------------------
+// Stockfish is a native program, so the page talks to it through server.js
+// (a small local bridge). If the bridge isn't running, everything falls back
+// to the built-in engine.
+const BRIDGE_BASE=(location.protocol==='file:')?'http://localhost:8787':'';
+const engineSelectEl=document.getElementById('engineSelect');
+const engineInfoEl=document.getElementById('engineInfo');
+const SF_ELO={1:1320,2:1600,3:2000,4:null};        // null = full strength
+const SF_MOVETIME={1:400,2:700,3:1000,4:1500};     // ms per move
+const SF_REVIEW_MS=450;
+// Elo slider (Stockfish only): 1320-3190 limits strength, the far right (3200) is full strength.
+const eloSliderEl=document.getElementById('eloSlider');
+const eloValueEl=document.getElementById('eloValue');
+try{const saved=parseInt(localStorage.getItem('stockfihElo'),10);if(saved>=1320&&saved<=3200)eloSliderEl.value=saved;}catch(e){}
+function sfElo(){const v=parseInt(eloSliderEl.value,10);return v>=3200?null:v;}
+function sfMovetime(){const e=sfElo();return e?400+Math.round((e-1320)/1870*800):1500;}
+function syncEloLabel(){const e=sfElo();eloValueEl.textContent=e?String(e):'Max';}
+function syncStrengthUI(){
+  const sf=engineSelectEl.value==='stockfish';
+  document.getElementById('eloRow').classList.toggle('hidden',!sf);
+  document.getElementById('strengthRow').classList.toggle('hidden',sf);
+}
+eloSliderEl.addEventListener('input',()=>{
+  syncEloLabel();
+  try{localStorage.setItem('stockfihElo',eloSliderEl.value);}catch(e){}
+});
+syncEloLabel();                            // ms per position in game review
+let sfAvailable=false;
+let sfName='Stockfish';
+let engineToken=0;
+let sfAbort=null;
+
+function usingStockfish(){return sfAvailable&&engineSelectEl.value==='stockfish';}
+
+async function sfRequest(params,signal){
+  const r=await fetch(BRIDGE_BASE+'/api/go',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(params),signal
+  });
+  if(!r.ok)throw new Error('bridge returned '+r.status);
+  const j=await r.json();
+  if(j.error)throw new Error(j.error);
+  return j;
+}
+
+async function sfCheck(){
+  const opt=engineSelectEl.querySelector('option[value="stockfish"]');
+  try{
+    const r=await fetch(BRIDGE_BASE+'/api/status');
+    const j=await r.json();
+    if(!j.ok)throw new Error(j.error||'not available');
+    sfAvailable=true;
+    sfName=j.name||'Stockfish';
+    opt.disabled=false;
+    opt.textContent=sfName;
+    engineInfoEl.textContent='';
+  }catch(e){
+    sfAvailable=false;
+    opt.disabled=true;
+    opt.textContent='Stockfish (not connected)';
+    if(engineSelectEl.value==='stockfish')engineSelectEl.value='builtin';
+    syncStrengthUI();
+    engineInfoEl.textContent='Stockfish not connected. Run start.bat to enable it.';
+  }
+  return sfAvailable;
+}
+
+// Score from the side-to-move's point of view, in centipawns (mates mapped to large values).
+function sfMoverCp(r){
+  if(r.mate!==null&&r.mate!==undefined){
+    if(r.mate===0)return -10000;
+    return Math.sign(r.mate)*(10000-Math.min(Math.abs(r.mate),50)*20);
+  }
+  return (r.cp===null||r.cp===undefined)?0:r.cp;
+}
+function sfEvalText(r,color){
+  if(r.mate!==null&&r.mate!==undefined&&r.mate!==0){
+    const whiteMates=(color===WHITE)?r.mate>0:r.mate<0;
+    return (whiteMates?'White':'Black')+' mates in '+Math.abs(r.mate);
+  }
+  if(r.cp===null||r.cp===undefined)return '';
+  const w=(color===WHITE?r.cp:-r.cp)/100;
+  return (w>=0?'+':'')+w.toFixed(2);
+}
+
+function commitEngineMove(move,color){
+  const sfx=soundKindFor(move);
+  const before=snapshotPosition();
+  board.makeMove(move);
+  gameLog.push({before,move,color});
+  logMove(move,color,gameLog.length-1);
+  render();
+  animateMove(move);
+  updateCaptured();
+  updateClockDisplay();
+  if(afterMoveSound(sfx))return;
+  setStatusForTurn();
+}
+
+function engineMove(){
+  if(gameOver)return;
+  if(usingStockfish()){stockfishMove();return;}
+  builtinMove();
+}
+
+async function stockfishMove(){
+  const token=++engineToken;
+  const color=board.turn;
+  const moves=gameLog.map(e=>moveToUci(e.move));
+  let movetime=sfMovetime();
+  if(clockEnabled){
+    const remaining=color===WHITE?whiteTimeMs:blackTimeMs;
+    movetime=Math.max(150,Math.min(movetime,remaining/30));
+  }
+  const ctrl=new AbortController();
+  sfAbort=ctrl;
+  let res=null;
+  try{
+    res=await sfRequest({moves,movetime:Math.round(movetime),elo:sfElo()},ctrl.signal);
+  }catch(e){
+    if(token!==engineToken)return;
+    res=null;
+  }
+  if(token!==engineToken||gameOver)return;
+
+  if(res&&!res.bestmove){checkGameEnd();return;} // no legal moves: mate or stalemate
+
+  const move=(res&&res.bestmove)?findMoveByUci(board.generateLegalMoves(color),res.bestmove):null;
+  if(!move){
+    engineInfoEl.textContent='Stockfish did not respond; the built-in engine played this move.';
+    sfCheck();
+    builtinMove();
+    return;
+  }
+  const lvl=sfElo()?('limited to ~'+sfElo()+' Elo'):'full strength';
+  engineInfoEl.textContent=sfName+' ('+lvl+') · depth '+res.depth+' · eval '+sfEvalText(res,color);
+  commitEngineMove(move,color);
+}
+
+function builtinMove(){
+  if(gameOver)return;
+  const skillLevel=engineDepth;
+  const cfg=SKILL_LEVELS[skillLevel]||SKILL_LEVELS[4];
+  const color=board.turn;
+
+  let chosenMove=null;
+  if(Math.random()<cfg.bookChance){
+    const moveSequenceKey=gameLog.map(e=>moveToUci(e.move)).join(',');
+    chosenMove=getBookMove(board,color,moveSequenceKey);
+  }
+  if(chosenMove){
+    commitEngineMove(chosenMove,color);
+    return;
+  }
+
+  let timeBudget;
+  if(clockEnabled){
+    const remaining=color===WHITE?whiteTimeMs:blackTimeMs;
+    timeBudget=Math.max(200,Math.min(4000,remaining/30));
+  }
+  const result=findBestMove(board,color,engineDepth,timeBudget,skillLevel);
+  if(!result||!result.move){
+    checkGameEnd();
+    return;
+  }
+  commitEngineMove(result.move,color);
+}
+
+function newGame(){
+  engineToken++;
+  if(sfAbort){sfAbort.abort();sfAbort=null;}
+  reviewBtn.disabled=false;
+  if(sfAvailable)engineInfoEl.textContent='';
+  board=new ChessBoard();
+  humanColor=document.getElementById('colorSelect').value;
+  engineDepth=parseInt(document.getElementById('depthSelect').value,10);
+  selected=null;
+  legalFromSelected=[];
+  gameOver=false;
+  moveNumber=1;
+  movelogEl.innerHTML='';
+  gameLog=[];
+  reviewSummaryEl.textContent='';
+  reviewListEl.innerHTML='';
+  TT.clear();
+  killerMoves=[];
+  historyTable=new Map();
+
+  viewingBoard=null;
+  viewingIdx=null;
+  hintArrow=null;
+  reviewInfo=[];
+  reviewWin=[];
+  sidePanelEl.classList.remove('reviewing');
+  viewingBannerEl.classList.add('hidden');
+
+  const clockMinutes=parseInt(document.getElementById('clockSelect').value,10);
+  stopClock();
+  if(clockMinutes>0){
+    clockEnabled=true;
+    whiteTimeMs=clockMinutes*60000;
+    blackTimeMs=clockMinutes*60000;
+    clockCardEl.classList.remove('hidden');
+    updateClockDisplay();
+    startClock();
+  } else {
+    clockEnabled=false;
+    clockCardEl.classList.add('hidden');
+  }
+
+  render();
+  updateCaptured();
+  setStatusForTurn();
+  if(board.turn!==humanColor){
+    statusEl.textContent='Engine is thinking...';
+    setTimeout(engineMove,50);
+  }
+}
+
+// --- Review model -----------------------------------------------------------
+// Win% curve and per-move accuracy are Lichess's published formulas.
+// Move classes follow Chess.com's published expected-points cutoffs, plus its
+// definitions of Brilliant (a good piece sacrifice) and Great (a critical,
+// only-good move). Brilliant/Great need Stockfish's two best lines.
+function winPct(cp){
+  const c=Math.max(-1000,Math.min(1000,cp));
+  return 50+50*(2/(1+Math.exp(-0.00368208*c))-1);
+}
+function moveAccuracy(winLoss){
+  return Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*Math.max(0,winLoss))-3.1669));
+}
+const MOVE_CLASSES={
+  brilliant:{label:'Brilliant !!',cls:'brilliant'},
+  great:{label:'Great !',cls:'great'},
+  tricky:{label:'Tricky',cls:'tricky'},
+  miss:{label:'Miss \u00d8',cls:'miss'},
+  best:{label:'Best',cls:'best'},
+  excellent:{label:'Excellent',cls:'excellent'},
+  good:{label:'Good',cls:'good'},
+  inaccuracy:{label:'Inaccuracy ?!',cls:'inaccuracy'},
+  mistake:{label:'Mistake ?',cls:'mistake'},
+  blunder:{label:'Blunder ??',cls:'blunder'}
+};
+function classifyLoss(winLoss){ // winLoss = win% points lost by the move (0-100)
+  if(winLoss<=0.5)return MOVE_CLASSES.best;
+  if(winLoss<=2)return MOVE_CLASSES.excellent;
+  if(winLoss<=5)return MOVE_CLASSES.good;
+  if(winLoss<=10)return MOVE_CLASSES.inaccuracy;
+  if(winLoss<=20)return MOVE_CLASSES.mistake;
+  return MOVE_CLASSES.blunder;
+}
+
+// Material helpers for spotting piece sacrifices (pawn=1, minor=3, rook=5, queen=9).
+const MAT_VALUES={P:1,N:3,B:3,R:5,Q:9,K:0};
+function materialFor(b,color){
+  let sum=0;
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=b.grid[r][c];
+    if(p)sum+=(p.color===color?1:-1)*MAT_VALUES[p.type];
+  }
+  return sum;
+}
+// Material (from `mover`'s point of view) after both sides play out all useful captures.
+function qMaterial(b,side,mover,alpha,beta,depth){
+  const stand=materialFor(b,mover);
+  if(depth===0)return stand;
+  const maximizing=side===mover;
+  let best=stand;
+  if(maximizing){if(stand>=beta)return stand;alpha=Math.max(alpha,stand);}
+  else{if(stand<=alpha)return stand;beta=Math.min(beta,stand);}
+  const other=side===WHITE?BLACK:WHITE;
+  const caps=b.generateLegalMoves(side).filter(m=>m.captured||m.enPassant||m.promotion);
+  caps.sort((x,y)=>(y.captured?MAT_VALUES[y.captured.type]:0)-(x.captured?MAT_VALUES[x.captured.type]:0));
+  for(const m of caps){
+    b.makeMove(m);
+    const v=qMaterial(b,other,mover,alpha,beta,depth-1);
+    b.undoMove();
+    if(maximizing){if(v>best)best=v;alpha=Math.max(alpha,best);}
+    else{if(v<best)best=v;beta=Math.min(beta,best);}
+    if(alpha>=beta)break;
+  }
+  return best;
+}
+// True when the move gives up at least ~2 points of material that the opponent
+// wasn't already able to win (so a piece that was hanging anyway doesn't count).
+function isPieceSacrifice(before,move,color){
+  try{
+    const opp=color===WHITE?BLACK:WHITE;
+    const b0=boardFromSnapshot(before);
+    let base=materialFor(b0,color);
+    if(!b0.isInCheck(color)){
+      const nb=boardFromSnapshot(before);
+      nb.turn=opp;
+      nb.enPassant=null;
+      base=qMaterial(nb,opp,color,-99,99,6);
+    }
+    const b1=boardFromSnapshot(before);
+    b1.makeMove(move);
+    const after=qMaterial(b1,opp,color,-99,99,6);
+    return base-after>=2;
+  }catch(e){
+    return false;
+  }
+}
+
+// All scores are centipawns from the mover's point of view.
+//  bestCp: the engine's best move   playedCp: the move actually played
+//  altCp: best move other than the one played (null if unknown / none)
+function judgeMove(o){
+  const wBest=winPct(o.bestCp);
+  const wPlayed=o.playedIsBest?wBest:winPct(o.playedCp);
+  const winLoss=o.playedIsBest?0:Math.max(0,wBest-wPlayed);
+  if(o.canHighlight&&winLoss<=2&&o.altCp!==null&&o.altCp!==undefined){
+    const wAlt=winPct(o.altCp);
+    // Brilliant: a good piece sacrifice, you're not in a bad position afterwards,
+    // and you weren't already completely winning without it.
+    if(o.isSacrifice&&wPlayed>=45&&wAlt<70)return {...MOVE_CLASSES.brilliant,winLoss};
+    // Great: the only good move (every alternative is clearly worse), not a plain
+    // recapture, and not a position that was already completely won.
+    if(!o.isRecapture&&wPlayed-wAlt>=12&&(wPlayed<92||wAlt<60))return {...MOVE_CLASSES.great,winLoss};
+    // Tricky (our own label, not a Chess.com one): a good move where the tempting
+    // alternative (a capture) is clearly worse.
+    if(o.tempting&&wPlayed-wAlt>=8)return {...MOVE_CLASSES.tricky,winLoss};
+  }
+  let c=classifyLoss(winLoss);
+  // Chess.com: a Blunder must also lose material or allow mate; otherwise it's a Mistake.
+  if(c===MOVE_CLASSES.blunder&&!(o.lostMaterial||o.playedCp<=-9000))c=MOVE_CLASSES.mistake;
+  // Miss: a real error that fails to punish the opponent's previous mistake.
+  if((c===MOVE_CLASSES.mistake||c===MOVE_CLASSES.inaccuracy)&&o.prevWinLoss>=10&&winLoss>5&&wBest>=60)c=MOVE_CLASSES.miss;
+  return {...c,winLoss};
+}
+
+function reviewHintFor(idx){
+  const info=reviewInfo[idx];
+  const entry=gameLog[idx];
+  if(!info||!entry)return null;
+  let text=info.label;
+  let arrow=null;
+  if(info.best&&info.best!==moveToUci(entry.move)&&info.winLoss>2){
+    const legal=boardFromSnapshot(entry.before).generateLegalMoves(entry.color);
+    const bm=findMoveByUci(legal,info.best);
+    if(bm){
+      arrow={fr:bm.fr,fc:bm.fc,tr:bm.tr,tc:bm.tc};
+      text+=' \u00b7 Better was '+moveNotation(bm);
+    }
+  }
+  return {text,arrow};
+}
+
+let reviewWin=[];
+const REVIEW_ROWS=[['brilliant','Brilliant !!'],['great','Great !'],['tricky','Tricky'],['best','Best'],['excellent','Excellent'],['good','Good'],['inaccuracy','Inaccuracy ?!'],['miss','Miss \u00d8'],['mistake','Mistake ?'],['blunder','Blunder ??']];
+function renderReviewRows(rows,hasHighlights){
+  let accSumW=0,countW=0,accSumB=0,countB=0,humanLossSum=0,humanCount=0;
+  for(const row of rows){
+    const acc=moveAccuracy(row.winLoss);
+    if(row.color===WHITE){accSumW+=acc;countW++;}else{accSumB+=acc;countB++;}
+    if(row.color===humanColor){humanLossSum+=row.loss;humanCount++;}
+  }
+  const accW=countW?Math.round(accSumW/countW):100;
+  const accB=countB?Math.round(accSumB/countB):100;
+  let eloLine='';
+  if(humanCount>=4)eloLine='<div class="accuracy-row"><span>Estimated Elo (you, rough)</span><b>~'+estimateElo(humanLossSum/humanCount)+'</b></div>';
+  const cnt=(color,k)=>rows.filter(r=>r.color===color&&r.cls===k).length;
+  const table='<table class="rv-table">'+REVIEW_ROWS.filter(([k])=>hasHighlights||(k!=='brilliant'&&k!=='great'&&k!=='tricky'&&k!=='miss')).map(([k,l])=>
+    '<tr><td><span class="badge '+k+'">'+l+'</span></td><td>'+cnt(WHITE,k)+'</td><td>'+cnt(BLACK,k)+'</td></tr>').join('')+'</table>';
+  reviewWin=[50].concat(rows.map(r=>r.whiteWin));
+  const n=reviewWin.length-1;
+  const pts=reviewWin.map((w,i)=>(n?i/n*300:0).toFixed(1)+','+(70-w*0.7).toFixed(1)).join(' ');
+  const graph='<svg class="rv-graph" id="rvGraph" viewBox="0 0 300 70" preserveAspectRatio="none"><rect x="0" y="0" width="300" height="35" fill="#2a2119"/><rect x="0" y="35" width="300" height="35" fill="#e9e1d0" opacity=".12"/><polygon points="0,70 '+pts+' 300,70" fill="#e9e1d0" opacity=".85"/><line x1="0" y1="35" x2="300" y2="35" stroke="#888" stroke-width=".5"/></svg>';
+  reviewSummaryEl.innerHTML=
+    '<div class="rv-cards"><div class="rv-card"><span>White accuracy</span><b>'+accW+'%</b></div><div class="rv-card"><span>Black accuracy</span><b>'+accB+'%</b></div></div>'+
+    graph+eloLine+'<div class="accuracy-row"><span></span><b style="font-size:11px;opacity:.7">White &nbsp; Black</b></div>'+table+
+    (hasHighlights?'':'<div class="accuracy-row"><span>Brilliant, Great, Tricky and Miss need Stockfish.</span></div>')+
+    '<div class="rv-nav"><button data-nav="start">\u23ee</button><button data-nav="prev">\u25c0</button><button data-nav="next">\u25b6</button><button data-nav="end">\u23ed</button></div>';
+  document.getElementById('rvGraph').addEventListener('click',e=>{
+    const r=e.currentTarget.getBoundingClientRect();
+    const i=Math.round((e.clientX-r.left)/r.width*n)-1;
+    if(i>=0)viewHistoricalPosition(Math.min(i,rows.length-1));else exitViewingMode();
+  });
+  reviewSummaryEl.querySelectorAll('[data-nav]').forEach(btn=>btn.addEventListener('click',()=>reviewStep(btn.dataset.nav)));
+
+  reviewListEl.innerHTML='';
+  let moveNum=1,line='';
+  rows.forEach((row,i)=>{
+    const notation='<span class="move-link" data-idx="'+i+'">'+moveNotation(row.move)+'</span>';
+    const badge='<span class="badge '+row.cls+'">'+row.label+'</span>';
+    if(row.color===WHITE){line='<b>'+moveNum+'.</b> '+notation+badge;}
+    else{
+      line+=' &nbsp; '+notation+badge;
+      const div=document.createElement('div');div.innerHTML=line;reviewListEl.appendChild(div);
+      moveNum++;line='';
+    }
+  });
+  if(line){const div=document.createElement('div');div.innerHTML=line;reviewListEl.appendChild(div);}
+  reviewInfo=rows.map(r=>({best:r.best,label:r.label,cls:r.cls,winLoss:r.winLoss}));
+  reviewBtn.disabled=false;
+  if(viewingIdx!==null)viewHistoricalPosition(viewingIdx);
+}
+function reviewStep(dir){
+  const n=reviewInfo.length;
+  if(!n)return;
+  const cur=viewingIdx===null?n-1:viewingIdx;
+  if(dir==='start')viewHistoricalPosition(0);
+  else if(dir==='prev')viewHistoricalPosition(Math.max(0,cur-(viewingIdx===null?0:1)));
+  else if(dir==='next'){if(viewingIdx===null||viewingIdx>=n-1)exitViewingMode();else viewHistoricalPosition(viewingIdx+1);}
+  else exitViewingMode();
+}
+document.addEventListener('keydown',e=>{
+  if(!reviewInfo.length||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+  if(e.key==='ArrowLeft'){reviewStep('prev');e.preventDefault();}
+  else if(e.key==='ArrowRight'){reviewStep('next');e.preventDefault();}
+});
+// Vertical evaluation bar on the left edge of the board (review only).
+function drawEvalBar(){
+  const old=boardEl.querySelector('.eval-bar');
+  if(old)old.remove();
+  if(viewingIdx===null||!reviewWin.length)return;
+  const w=reviewWin[viewingIdx+1];
+  const whiteBottom=logicalToDisplay(7,0)[0]===7;
+  boardEl.insertAdjacentHTML('beforeend','<div class="eval-bar" title="White win chance '+w.toFixed(0)+'%" style="position:absolute;left:-22px;top:0;width:14px;height:100%;background:#2a2119;border-radius:4px;overflow:hidden;z-index:6"><div style="position:absolute;left:0;width:100%;'+(whiteBottom?'bottom':'top')+':0;height:'+w+'%;background:#f1ead8;transition:height .25s"></div></div>');
+}
+
+function reviewWithBuiltin(){
+  setTimeout(()=>{
+    const reviewDepth=2;
+    const rows=[];
+    for(const entry of gameLog){
+      const {before,move,color}=entry;
+      const b=boardFromSnapshot(before);
+      const bestResult=findBestMove(b,color,reviewDepth);
+
+      let bestCp=0,playedCp=0,bestUci=null,playedIsBest=false;
+      if(bestResult&&bestResult.move){
+        bestCp=color===WHITE?bestResult.score:-bestResult.score;
+        bestUci=moveToUci(bestResult.move);
+        const b2=boardFromSnapshot(before);
+        b2.makeMove(move);
+        const nextColor=color===WHITE?BLACK:WHITE;
+        const actualWhiteScore=minimax(b2,reviewDepth-1,-Infinity,Infinity,nextColor===WHITE,nextColor);
+        playedCp=color===WHITE?actualWhiteScore:-actualWhiteScore;
+        playedIsBest=(bestUci===moveToUci(move));
+      }
+      const j=judgeMove({bestCp,playedCp,playedIsBest,altCp:null,isSacrifice:false,isRecapture:false,canHighlight:false,lostMaterial:true});
+      const loss=Math.max(0,Math.min(2000,playedIsBest?0:bestCp-playedCp));
+      rows.push({move,color,label:j.label,cls:j.cls,loss,winLoss:j.winLoss,best:bestUci,whiteWin:winPct(color===WHITE?playedCp:-playedCp)});
+    }
+    renderReviewRows(rows,false);
+  },30);
+}
+
+// Evaluate every position of the game once with Stockfish (two best lines each).
+// A move's loss is how much the mover's win% dropped compared with the best move.
+async function reviewWithStockfish(){
+  const log=gameLog;
+  const n=log.length;
+  const uci=log.map(e=>moveToUci(e.move));
+  const evals=[];
+  for(let i=0;i<=n;i++){
+    if(log!==gameLog)return; // a new game was started
+    reviewSummaryEl.textContent='Analyzing with '+sfName+'... '+(i+1)+'/'+(n+1);
+    evals.push(await sfRequest({moves:uci.slice(0,i),movetime:SF_REVIEW_MS,elo:null,multipv:2}));
+  }
+  if(log!==gameLog)return;
+  const clamp=(v)=>Math.max(-1000,Math.min(1000,v));
+  const rows=[];
+  for(let i=0;i<n;i++){
+    const {move,color}=log[i];
+    const L=evals[i].lines||[];
+    const top=L[0]||{cp:evals[i].cp,mate:evals[i].mate,move:evals[i].bestmove};
+    const second=L[1]||null;
+    const topCp=sfMoverCp(top);
+    const playedIsTop=!!top.move&&top.move===uci[i];
+    let playedCp,altCp=null;
+    if(playedIsTop){
+      playedCp=topCp;
+      altCp=second?sfMoverCp(second):null;
+    }else if(second&&second.move===uci[i]){
+      playedCp=sfMoverCp(second);
+      altCp=topCp;
+    }else{
+      playedCp=-sfMoverCp(evals[i+1]);
+      altCp=topCp;
+    }
+    // Only do the (slower) sacrifice check for moves that are near-best
+    const near=playedIsTop||(winPct(topCp)-winPct(playedCp)<=2);
+    let isSacrifice=false,isRecapture=false,tempting=false;
+    if(near&&altCp!==null){
+      isSacrifice=isPieceSacrifice(log[i].before,move,color);
+      const prev=log[i-1];
+      isRecapture=!!(prev&&prev.move.captured&&prev.move.tr===move.tr&&prev.move.tc===move.tc);
+      if(playedIsTop&&second){
+        const sm=findMoveByUci(boardFromSnapshot(log[i].before).generateLegalMoves(color),second.move);
+        tempting=!!(sm&&(sm.captured||sm.enPassant));
+      }
+    }
+    const prevWinLoss=rows.length?rows[rows.length-1].winLoss:0;
+    const bigDrop=!playedIsTop&&winPct(topCp)-winPct(playedCp)>20;
+    const lostMaterial=bigDrop?isPieceSacrifice(log[i].before,move,color):false;
+    const j=judgeMove({bestCp:topCp,playedCp,playedIsBest:playedIsTop,altCp,isSacrifice,isRecapture,tempting,prevWinLoss,lostMaterial,canHighlight:true});
+    const loss=Math.max(0,Math.min(2000,playedIsTop?0:clamp(topCp)-clamp(playedCp)));
+    const afterMover=-sfMoverCp(evals[i+1]);
+    rows.push({move,color,label:j.label,cls:j.cls,loss,winLoss:j.winLoss,best:top.move||null,whiteWin:winPct(color===WHITE?afterMover:-afterMover)});
+  }
+  renderReviewRows(rows,true);
+}
+
+const sidePanelEl=document.getElementById('sidePanel');
+function reviewGame(){
+  if(gameLog.length===0){
+    reviewSummaryEl.textContent='Play a few moves first, then come back to review.';
+    reviewListEl.innerHTML='';
+    return;
+  }
+  sidePanelEl.classList.add('reviewing');
+  window.scrollTo({top:0});
+  reviewSummaryEl.textContent='Analyzing the game...';
+  reviewListEl.innerHTML='';
+  reviewBtn.disabled=true;
+
+  if(usingStockfish()){
+    reviewWithStockfish().catch(()=>{
+      reviewSummaryEl.textContent='Stockfish review failed; using the built-in engine instead...';
+      reviewWithBuiltin();
+    });
+    return;
+  }
+  reviewWithBuiltin();
+}
+
+// --- Board themes -----------------------------------------------------------
+// Each preset is a small set of source colors; everything else (background,
+// panel shades, frame gradient, piece fill/stroke) is derived from those, kept
+// as explicit values here rather than computed, so each preset can be tuned by
+// eye rather than fighting a formula. text/text-dim/check stay fixed across
+// every theme on purpose -- they're readability and danger-signal colors, and
+// letting them drift per-theme risks contrast or "does red still mean danger
+// here" problems for no real payoff.
+const THEME_PRESETS={
+  classic:{
+    light:'#e8d3ab', dark:'#7a4f34', bg:'#211710', panel:'#2b1f16', panel2:'#332419',
+    accent:'#c8a24a', accentDim:'#8a6f37', frameDark:'#2a1c10', frameLight:'#3a2717', frameBorder:'#4a3320',
+    sel:'rgba(200,162,74,0.55)', moveDot:'rgba(120,170,110,0.65)', captureRing:'rgba(190,90,70,0.75)',
+    pieceWhiteFill:'#faf3e2', pieceWhiteStroke:'#6b4a28', pieceBlackFill:'#241a10'
+  },
+  tropical:{
+    light:'#fbe8b8', dark:'#1f8c6b', bg:'#0c3532', panel:'#114440', panel2:'#17534d',
+    accent:'#ff7a5c', accentDim:'#cc5f45', frameDark:'#0a2b28', frameLight:'#164941', frameBorder:'#1f5a50',
+    sel:'rgba(255,122,92,0.5)', moveDot:'rgba(255,210,120,0.7)', captureRing:'rgba(255,122,92,0.8)',
+    pieceWhiteFill:'#fff8ea', pieceWhiteStroke:'#0c3532', pieceBlackFill:'#0a2624'
+  },
+  forest:{
+    light:'#dfe6c6', dark:'#3f5f3a', bg:'#182116', panel:'#20291b', panel2:'#293422',
+    accent:'#d4a24a', accentDim:'#a17f38', frameDark:'#141c11', frameLight:'#233016', frameBorder:'#33421f',
+    sel:'rgba(212,162,74,0.5)', moveDot:'rgba(150,200,120,0.65)', captureRing:'rgba(190,100,70,0.75)',
+    pieceWhiteFill:'#f5f2e2', pieceWhiteStroke:'#2f4429', pieceBlackFill:'#1a2814'
+  },
+  ocean:{
+    light:'#dcedf2', dark:'#1f5f7a', bg:'#0a2733', panel:'#103241', panel2:'#153e4f',
+    accent:'#f2a65a', accentDim:'#c2823f', frameDark:'#081f28', frameLight:'#123646', frameBorder:'#194a5c',
+    sel:'rgba(242,166,90,0.5)', moveDot:'rgba(120,210,220,0.65)', captureRing:'rgba(242,120,90,0.75)',
+    pieceWhiteFill:'#f2fbff', pieceWhiteStroke:'#0b3446', pieceBlackFill:'#081e26'
+  },
+  midnight:{
+    light:'#c9ccd3', dark:'#3a3f49', bg:'#121419', panel:'#191c22', panel2:'#21242b',
+    accent:'#7ea3d6', accentDim:'#5c7ba8', frameDark:'#0d0f13', frameLight:'#1a1d24', frameBorder:'#262a33',
+    sel:'rgba(126,163,214,0.5)', moveDot:'rgba(150,180,220,0.6)', captureRing:'rgba(210,90,90,0.75)',
+    pieceWhiteFill:'#f4f5f7', pieceWhiteStroke:'#2a2d33', pieceBlackFill:'#141519'
+  },
+  sunset:{
+    light:'#ffe1ba', dark:'#7a3350', bg:'#25111d', panel:'#301727', panel2:'#3c1e30',
+    accent:'#ff9d4d', accentDim:'#cc7d3d', frameDark:'#1c0c16', frameLight:'#331a29', frameBorder:'#47233a',
+    sel:'rgba(255,157,77,0.5)', moveDot:'rgba(255,190,120,0.65)', captureRing:'rgba(255,110,90,0.8)',
+    pieceWhiteFill:'#fff3e6', pieceWhiteStroke:'#3a1a2c', pieceBlackFill:'#1c0b14'
+  }
+};
+
+function hexToRgb(hex){
+  hex=hex.replace('#','');
+  if(hex.length===3)hex=hex.split('').map(c=>c+c).join('');
+  const num=parseInt(hex,16);
+  return {r:(num>>16)&255,g:(num>>8)&255,b:num&255};
+}
+function rgbToHex(r,g,b){
+  return '#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+}
+function mixHex(hex1,hex2,weight){
+  const a=hexToRgb(hex1),b=hexToRgb(hex2);
+  return rgbToHex(a.r+(b.r-a.r)*weight, a.g+(b.g-a.g)*weight, a.b+(b.b-a.b)*weight);
+}
+function hexToRgba(hex,alpha){
+  const {r,g,b}=hexToRgb(hex);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function applyThemeVars(v){
+  const root=document.documentElement.style;
+  root.setProperty('--wood-light',v.light);
+  root.setProperty('--wood-dark',v.dark);
+  root.setProperty('--bg',v.bg);
+  root.setProperty('--panel',v.panel);
+  root.setProperty('--panel-2',v.panel2);
+  root.setProperty('--brass',v.accent);
+  root.setProperty('--brass-dim',v.accentDim);
+  root.setProperty('--frame-dark',v.frameDark);
+  root.setProperty('--frame-light',v.frameLight);
+  root.setProperty('--frame-border',v.frameBorder);
+  root.setProperty('--sel',v.sel);
+  root.setProperty('--move-dot',v.moveDot);
+  root.setProperty('--capture-ring',v.captureRing);
+  root.setProperty('--piece-white-fill',v.pieceWhiteFill);
+  root.setProperty('--piece-white-stroke',v.pieceWhiteStroke);
+  root.setProperty('--piece-black-fill',v.pieceBlackFill);
+}
+
+// Custom theme: user only picks 3 colors (light square, dark square, accent);
+// everything else -- background, panels, frame, piece fill -- is derived from
+// the dark square color by mixing it toward black at increasing strength, so
+// the whole UI stays coherent with whatever the user picked instead of ending
+// up an unrelated dark gray.
+function applyCustomTheme(lightSq,darkSq,accent){
+  const v={
+    light:lightSq, dark:darkSq,
+    bg:mixHex(darkSq,'#000000',0.82),
+    panel:mixHex(darkSq,'#000000',0.72),
+    panel2:mixHex(darkSq,'#000000',0.62),
+    accent:accent,
+    accentDim:mixHex(accent,'#000000',0.3),
+    frameDark:mixHex(darkSq,'#000000',0.88),
+    frameLight:mixHex(darkSq,'#000000',0.68),
+    frameBorder:mixHex(darkSq,'#000000',0.55),
+    sel:hexToRgba(accent,0.5),
+    moveDot:hexToRgba(lightSq,0.6),
+    captureRing:hexToRgba(accent,0.8),
+    pieceWhiteFill:mixHex(lightSq,'#ffffff',0.5),
+    pieceWhiteStroke:mixHex(darkSq,'#000000',0.82),
+    pieceBlackFill:mixHex(darkSq,'#000000',0.88)
+  };
+  customPal=v;
+  applyThemeVars(v);
+  if(currentTheme==='custom'){render();updateCaptured();}
+}
+
+let currentTheme='classic';
+function buildThemeSwatches(){
+  const grid=document.getElementById('themeGrid');
+  grid.innerHTML='';
+  const entries=Object.keys(THEME_PRESETS).map(k=>({key:k,light:THEME_PRESETS[k].light,dark:THEME_PRESETS[k].dark}));
+  entries.push({key:'custom',light:document.getElementById('customLight').value,dark:document.getElementById('customDark').value});
+  for(const entry of entries){
+    const btn=document.createElement('div');
+    btn.className='theme-swatch'+(entry.key===currentTheme?' active':'');
+    btn.style.setProperty('--sw-light',entry.light);
+    btn.style.setProperty('--sw-dark',entry.dark);
+    btn.innerHTML='<div class="mini-board"><span></span><span></span><span></span><span></span></div><span class="swatch-label">'+entry.key+'</span>';
+    btn.addEventListener('click',()=>selectTheme(entry.key));
+    grid.appendChild(btn);
+  }
+}
+// --- Background decorations -------------------------------------------
+// One scattered scene per theme, positioned mostly toward the edges so it
+// reads as "peeking in around the board" on wide screens rather than
+// competing with the board/panel for attention. preserveAspectRatio="slice"
+// makes each SVG behave like background-size:cover, so it fills whatever
+// viewport it lands on rather than leaving gaps or stretching. Classic and
+// Custom intentionally get no decoration -- Classic stays the clean
+// baseline, and Custom's colors are unpredictable enough that pre-made
+// nature art could easily clash with whatever the user picks.
+const THEME_DECORATIONS={
+  tropical:`<svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice">
+    <circle cx="920" cy="70" r="35" fill="#ffcf7a" opacity="0.85"/>
+    <ellipse cx="150" cy="75" rx="34" ry="13" fill="#155a52" opacity="0.5"/>
+    <ellipse cx="185" cy="65" rx="26" ry="11" fill="#155a52" opacity="0.5"/>
+    <g stroke="#f2ece0" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.55">
+      <path d="M400,90 Q406,82 412,90 Q418,82 424,90"/>
+      <path d="M450,110 Q456,102 462,110 Q468,102 474,110"/>
+      <path d="M500,80 Q506,72 512,80 Q518,72 524,80"/>
+      <path d="M600,100 Q606,92 612,100 Q618,92 624,100"/>
+      <path d="M650,120 Q656,112 662,120 Q668,112 674,120"/>
+    </g>
+    <g transform="translate(30,470) scale(1.15)">
+      <path d="M80,180 Q62,130 68,95 Q71,80 78,68" stroke="#0a2624" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <path d="M78,68 Q40,50 8,95 Q42,80 78,68 Z" fill="#1c8c6b"/>
+      <path d="M78,68 Q45,30 25,45 Q52,50 78,68 Z" fill="#1f9670"/>
+      <path d="M78,68 Q70,20 78,5 Q86,25 78,68 Z" fill="#22a07a"/>
+      <path d="M78,68 Q110,30 130,45 Q103,50 78,68 Z" fill="#1f9670"/>
+      <path d="M78,68 Q145,50 148,95 Q113,80 78,68 Z" fill="#1c8c6b"/>
+      <circle cx="70" cy="72" r="5" fill="#5a3a20"/>
+      <circle cx="83" cy="76" r="5" fill="#5a3a20"/>
+    </g>
+    <g transform="translate(170,555) scale(0.6)" opacity="0.6">
+      <path d="M80,180 Q62,130 68,95 Q71,80 78,68" stroke="#0a2624" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <path d="M78,68 Q40,50 8,95 Q42,80 78,68 Z" fill="#1c8c6b"/>
+      <path d="M78,68 Q45,30 25,45 Q52,50 78,68 Z" fill="#1f9670"/>
+      <path d="M78,68 Q70,20 78,5 Q86,25 78,68 Z" fill="#22a07a"/>
+      <path d="M78,68 Q110,30 130,45 Q103,50 78,68 Z" fill="#1f9670"/>
+      <path d="M78,68 Q145,50 148,95 Q113,80 78,68 Z" fill="#1c8c6b"/>
+    </g>
+    <g transform="translate(760,490) scale(0.95)">
+      <path d="M110,180 Q126,135 121,100 Q118,85 111,73" stroke="#0a2624" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <path d="M111,73 Q149,55 181,100 Q147,85 111,73 Z" fill="#1c8c6b"/>
+      <path d="M111,73 Q144,35 164,50 Q137,55 111,73 Z" fill="#1f9670"/>
+      <path d="M111,73 Q119,25 111,10 Q103,30 111,73 Z" fill="#22a07a"/>
+      <path d="M111,73 Q79,35 59,50 Q86,55 111,73 Z" fill="#1f9670"/>
+      <path d="M111,73 Q44,55 41,100 Q76,85 111,73 Z" fill="#1c8c6b"/>
+      <circle cx="119" cy="77" r="5" fill="#5a3a20"/>
+      <circle cx="106" cy="81" r="5" fill="#5a3a20"/>
+    </g>
+    <g transform="translate(870,560) scale(0.5)" opacity="0.55">
+      <path d="M110,180 Q126,135 121,100 Q118,85 111,73" stroke="#0a2624" stroke-width="9" fill="none" stroke-linecap="round"/>
+      <path d="M111,73 Q149,55 181,100 Q147,85 111,73 Z" fill="#1c8c6b"/>
+      <path d="M111,73 Q44,55 41,100 Q76,85 111,73 Z" fill="#1c8c6b"/>
+    </g>
+    <path d="M950,660 L953,667 L960,667 L954,671 L957,678 L950,673 L943,678 L946,671 L940,667 L947,667 Z" fill="#ffcf7a" opacity="0.7"/>
+  </svg>`,
+
+  forest:`<svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice">
+    <g stroke="#e9ecdf" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.5">
+      <path d="M450,100 Q456,92 462,100 Q468,92 474,100"/>
+      <path d="M500,120 Q506,112 512,120 Q518,112 524,120"/>
+      <path d="M550,90 Q556,82 562,90 Q568,82 574,90"/>
+    </g>
+    <g fill="#152012" opacity="0.45">
+      <polygon points="380,660 372,640 388,640"/>
+      <polygon points="420,660 410,636 430,636"/>
+      <polygon points="460,660 452,642 468,642"/>
+      <polygon points="540,660 530,634 550,634"/>
+      <polygon points="580,660 572,642 588,642"/>
+      <polygon points="620,660 610,636 630,636"/>
+    </g>
+    <g transform="translate(20,480) scale(1.15)">
+      <rect x="30" y="130" width="14" height="40" fill="#2a1f14"/>
+      <polygon points="37,20 12,75 62,75" fill="#274d24"/>
+      <polygon points="37,50 8,100 66,100" fill="#2d5a29"/>
+      <polygon points="37,78 2,135 72,135" fill="#33642e"/>
+    </g>
+    <g transform="translate(150,545) scale(0.55)" opacity="0.6">
+      <rect x="30" y="130" width="14" height="40" fill="#2a1f14"/>
+      <polygon points="37,20 12,75 62,75" fill="#274d24"/>
+      <polygon points="37,50 8,100 66,100" fill="#2d5a29"/>
+      <polygon points="37,78 2,135 72,135" fill="#33642e"/>
+    </g>
+    <g transform="translate(790,470) scale(1.2)">
+      <rect x="35" y="120" width="16" height="50" fill="#3a2a18"/>
+      <ellipse cx="43" cy="85" rx="48" ry="40" fill="#3f5f3a"/>
+      <ellipse cx="15" cy="100" rx="26" ry="22" fill="#375530"/>
+      <ellipse cx="71" cy="100" rx="26" ry="22" fill="#375530"/>
+    </g>
+    <g transform="translate(700,555) scale(0.55)" opacity="0.6">
+      <rect x="35" y="120" width="16" height="50" fill="#3a2a18"/>
+      <ellipse cx="43" cy="85" rx="48" ry="40" fill="#3f5f3a"/>
+      <ellipse cx="15" cy="100" rx="26" ry="22" fill="#375530"/>
+      <ellipse cx="71" cy="100" rx="26" ry="22" fill="#375530"/>
+    </g>
+  </svg>`,
+
+  ocean:`<svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice">
+    <circle cx="900" cy="70" r="32" fill="#f2a65a" opacity="0.85"/>
+    <g stroke="#dcedf2" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.65">
+      <path d="M250,60 Q256,52 262,60 Q268,52 274,60"/>
+      <path d="M320,90 Q326,82 332,90 Q338,82 344,90"/>
+      <path d="M600,50 Q606,42 612,50 Q618,42 624,50"/>
+      <path d="M680,80 Q686,72 692,80 Q698,72 704,80"/>
+      <path d="M750,110 Q756,102 762,110 Q768,102 774,110"/>
+    </g>
+    <g transform="translate(500,560) scale(0.55)" opacity="0.85">
+      <ellipse cx="60" cy="60" rx="60" ry="14" fill="#1a4a55"/>
+      <g transform="translate(45,15) scale(0.5)">
+        <path d="M80,180 Q62,130 68,95 Q71,80 78,68" stroke="#123646" stroke-width="9" fill="none" stroke-linecap="round"/>
+        <path d="M78,68 Q40,50 8,95 Q42,80 78,68 Z" fill="#1c8c6b"/>
+        <path d="M78,68 Q110,30 130,45 Q103,50 78,68 Z" fill="#1f9670"/>
+      </g>
+    </g>
+    <g transform="translate(120,540)">
+      <ellipse cx="0" cy="18" rx="42" ry="9" fill="#123646"/>
+      <path d="M-6,18 L-6,-34 L22,18 Z" fill="#153a4a"/>
+      <rect x="-9" y="14" width="6" height="6" fill="#0a2733"/>
+    </g>
+    <g transform="translate(850,565) scale(0.6)" opacity="0.8">
+      <ellipse cx="0" cy="18" rx="42" ry="9" fill="#123646"/>
+      <path d="M-6,18 L-6,-34 L22,18 Z" fill="#153a4a"/>
+    </g>
+    <path d="M0,600 Q80,570 160,600 T320,600 T480,600 T640,600 T800,600 T1000,600 V700 H0 Z" fill="#123646"/>
+    <path d="M0,635 Q80,610 160,635 T320,635 T480,635 T640,635 T800,635 T1000,635 V700 H0 Z" fill="#0a2733"/>
+  </svg>`,
+
+  midnight:`<svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice">
+    <circle cx="900" cy="90" r="30" fill="#c9ccd3"/>
+    <circle cx="914" cy="79" r="26" fill="#121419"/>
+    <path d="M100,60 L180,110" stroke="#eceef2" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="180" cy="110" r="2" fill="#eceef2"/>
+    <g fill="#eceef2">
+      <path d="M60,50 L63,58 L71,58 L65,63 L67,71 L60,66 L53,71 L55,63 L49,58 L57,58 Z"/>
+      <path d="M180,90 L182,95 L187,95 L183,98 L185,103 L180,100 L175,103 L177,98 L173,95 L178,95 Z"/>
+      <path d="M280,40 L283,48 L291,48 L285,53 L287,61 L280,56 L273,61 L275,53 L269,48 L277,48 Z"/>
+      <path d="M380,120 L382,125 L387,125 L383,128 L385,133 L380,130 L375,133 L377,128 L373,125 L378,125 Z"/>
+      <path d="M470,70 L473,78 L481,78 L475,83 L477,91 L470,86 L463,91 L465,83 L459,78 L467,78 Z"/>
+      <path d="M540,30 L542,35 L547,35 L543,38 L545,43 L540,40 L535,43 L537,38 L533,35 L538,35 Z"/>
+      <path d="M620,100 L623,108 L631,108 L625,113 L627,121 L620,116 L613,121 L615,113 L609,108 L617,108 Z"/>
+      <path d="M700,55 L702,60 L707,60 L703,63 L705,68 L700,65 L695,68 L697,63 L693,60 L698,60 Z"/>
+      <path d="M760,130 L763,138 L771,138 L765,143 L767,151 L760,146 L753,151 L755,143 L749,138 L757,138 Z"/>
+      <path d="M40,140 L42,145 L47,145 L43,148 L45,153 L40,150 L35,153 L37,148 L33,145 L38,145 Z"/>
+      <path d="M220,150 L222,155 L227,155 L223,158 L225,163 L220,160 L215,163 L217,158 L213,155 L218,155 Z"/>
+      <path d="M330,160 L332,165 L337,165 L333,168 L335,173 L330,170 L325,173 L327,168 L323,165 L328,165 Z"/>
+    </g>
+    <g fill="#0a0b0e" opacity="0.75">
+      <polygon points="60,660 48,630 72,630"/>
+      <polygon points="100,660 90,636 112,636"/>
+      <polygon points="900,660 888,626 914,626"/>
+      <polygon points="945,660 932,644 960,644"/>
+    </g>
+  </svg>`,
+
+  sunset:`<svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice">
+    <g stroke="#3a1a2c" stroke-width="2.6" fill="none" stroke-linecap="round" opacity="0.85">
+      <path d="M120,120 Q128,108 136,120 Q144,108 152,120"/>
+      <path d="M170,145 Q178,133 186,145 Q194,133 202,145"/>
+      <path d="M220,105 Q228,93 236,105 Q244,93 252,105"/>
+      <path d="M270,150 Q278,138 286,150 Q294,138 302,150"/>
+    </g>
+    <circle cx="700" cy="460" r="70" fill="#ff9d4d"/>
+    <path d="M0,540 Q100,500 200,530 Q320,565 420,510 Q500,470 600,505 Q700,545 800,495 Q870,465 1000,485 V700 H0 Z" fill="#301727"/>
+    <path d="M0,580 Q120,545 240,570 Q360,600 480,562 Q600,528 720,565 Q840,600 1000,555 V700 H0 Z" fill="#3c1e30"/>
+    <g fill="#1c0c16">
+      <polygon points="60,565 46,530 78,530"/>
+      <polygon points="880,555 862,518 898,518"/>
+    </g>
+  </svg>`
+};
+
+function applyDecorations(themeKey){
+  const el=document.getElementById('bgDecor');
+  el.innerHTML=THEME_DECORATIONS[themeKey]||'';
+}
+
+function selectTheme(themeKey){
+  currentTheme=themeKey;
+  const customControls=document.getElementById('customThemeControls');
+  if(themeKey==='custom'){
+    customControls.classList.remove('hidden');
+    applyCustomTheme(
+      document.getElementById('customLight').value,
+      document.getElementById('customDark').value,
+      document.getElementById('customAccent').value
+    );
+  } else {
+    customControls.classList.add('hidden');
+    applyThemeVars(THEME_PRESETS[themeKey]);
+  }
+  applyDecorations(themeKey);
+  buildThemeSwatches();
+  render();
+  updateCaptured();
+}
+['customLight','customDark','customAccent'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',()=>{
+    if(currentTheme==='custom'){
+      applyCustomTheme(
+        document.getElementById('customLight').value,
+        document.getElementById('customDark').value,
+        document.getElementById('customAccent').value
+      );
+    }
+    buildThemeSwatches();
+  });
+});
+buildThemeSwatches();
+
+document.getElementById('newGameBtn').addEventListener('click',newGame);
+reviewBtn.addEventListener('click',reviewGame);
+backToLiveBtn.addEventListener('click',exitViewingMode);
+reviewListEl.addEventListener('click',(e)=>{
+  const link=e.target.closest('.move-link');
+  if(!link)return;
+  viewHistoricalPosition(parseInt(link.dataset.idx,10));
+});
+movelogEl.addEventListener('click',(e)=>{
+  const link=e.target.closest('.move-link');
+  if(!link)return;
+  viewHistoricalPosition(parseInt(link.dataset.idx,10));
+});
+engineSelectEl.addEventListener('change',()=>{
+  syncStrengthUI();
+  engineInfoEl.textContent=usingStockfish()?(sfName+' will play your opponent from the next move.'):'';
+});
+newGame();
+setTimeout(preloadTextures,400);
+sfCheck().then(ok=>{
+  if(ok&&gameLog.length===0&&!gameOver){
+    engineSelectEl.value='stockfish';
+    syncStrengthUI();
+    engineInfoEl.textContent=sfName+' connected.';
+  }
+});
+</script>
+</body>
+</html>
