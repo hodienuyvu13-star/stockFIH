@@ -10,8 +10,5 @@
 ### The board now moves alongside scrolling
 ### Sounds added for moves, checks, checkmate
 ### Some minor detail changes
-## Now Bash scripts! for:
-### start.bat
-### start_ALT.ps1
-### server.ps1
+## Now Bash scripts!
 ## You're looking at Markdown!
