@@ -6,6 +6,9 @@
   2. Double-click start.bat. Your browser opens the game.
 	or run start_ALT(for powershell).ps1 if start.bat doesn't work
   3. If in POSIX, run the bash scripts instead or use Wine. https://gitlab.winehq.org/wine/wine
+## Windows with parental controls blocking cmd and pwsh read this:
+### Ask your parents or administrator for permission to open the programs, you should go as far as swearing an oath if you want it so bad.
+### We have server.sh, all you need is Git Bash, WSL, MSYS2,... whatever, as long as it can run bash.
 ## The Engine dropdown switches to Stockfish by itself once it is connected.
 ## Without the .exe the game still works with the built-in engine.
 
