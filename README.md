@@ -5,7 +5,7 @@
   1. Unzip this folder anywhere.
   2. Double-click start.bat. Your browser opens the game.
 	or run start_ALT(for powershell).ps1 if start.bat doesn't work
-  3. If in POSIX, run the bash scripts instead. It's all we have.
+  3. If in POSIX, run the bash scripts instead or use Wine. https://gitlab.winehq.org/wine/wine
 ## The Engine dropdown switches to Stockfish by itself once it is connected.
 ## Without the .exe the game still works with the built-in engine.
 
