@@ -18,7 +18,7 @@
     StockFIH_chess_engine_V4_2.html
     textures/                    <- piece images, one folder per theme
     stockfish/
-      stockfish-windows-x86-64-universal.exe (if you're on Unix install Wine first, https://gitlab.winehq.org/wine/wine)
+      stockfish-windows-x86-64-universal.exe (if you're on Unix install Wine first, https://gitlab.winehq.org/wine/wine for more information)
 ```
 ## Strength levels with Stockfish:
 ### Casual ~1320 Elo, Club ~1600, Solid ~2000, Tough = full strength.
