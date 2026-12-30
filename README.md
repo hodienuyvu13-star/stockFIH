@@ -4,7 +4,8 @@
 
   1. Unzip this folder anywhere.
   2. Double-click start.bat. Your browser opens the game.
-	or run start_ALT(for powershell).ps1 if start.bat doesn't work 
+	or run start_ALT(for powershell).ps1 if start.bat doesn't work
+  3. Neither works? then run start.sh or start_ALT.sh (Unix solutions)
 ## The Engine dropdown switches to Stockfish by itself once it is connected.
 ## Without the .exe the game still works with the built-in engine.
 
