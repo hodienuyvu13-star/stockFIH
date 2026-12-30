@@ -4,8 +4,7 @@
 
   1. Unzip this folder anywhere.
   2. Double-click start.bat. Your browser opens the game.
-	or run start_ALT(for powershell).ps1 if start.bat doesn't work
-  3. Neither works? then run start.sh or start_ALT.sh (Unix solutions)
+	or run start_ALT(for powershell).ps1 if start.bat doesn't work 
 ## The Engine dropdown switches to Stockfish by itself once it is connected.
 ## Without the .exe the game still works with the built-in engine.
 
@@ -18,7 +17,7 @@
     StockFIH_chess_engine_V4_2.html
     textures/                    <- piece images, one folder per theme
     stockfish/
-      stockfish-windows-x86-64-universal.exe (if you're on Unix install Wine first, https://gitlab.winehq.org/wine/wine for more information)
+      stockfish-windows-x86-64-universal.exe
 ```
 ## Strength levels with Stockfish:
 ### Casual ~1320 Elo, Club ~1600, Solid ~2000, Tough = full strength.
