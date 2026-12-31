@@ -249,6 +249,16 @@
   .badge.great{background:#7fa8ef;}
   .badge.miss{background:#e8a05a;}
   .badge.tricky{background:#b58be8;}
+  .sq{position:relative;}
+  .sq.lm{box-shadow:inset 0 0 0 100px rgba(235,205,60,0.40);}
+  .sq.pm{box-shadow:inset 0 0 0 100px rgba(215,55,55,0.50);}
+  .mv-icon{position:absolute;top:2px;right:2px;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;border-radius:10px;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;color:#1b1510;z-index:7;box-shadow:0 1px 3px rgba(0,0,0,.55);}
+  .mv-icon.brilliant{background:#2fd3cb;}.mv-icon.great{background:#7fa8ef;}.mv-icon.tricky{background:#b58be8;}
+  .mv-icon.best{background:#8fd6a8;}.mv-icon.excellent{background:#b9e28f;}.mv-icon.good{background:#9ab8d8;}
+  .mv-icon.inaccuracy{background:#e6cf5a;}.mv-icon.miss{background:#e8a05a;}.mv-icon.mistake{background:#e89a55;}.mv-icon.blunder{background:#e0605a;}
+  .rv-row{display:grid;grid-template-columns:26px 1fr 1fr;align-items:center;gap:4px;padding:2px 0;font-size:13px;}
+  .rv-cell{white-space:nowrap;overflow:hidden;}
+  .rv-b{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;font-size:10px;font-weight:800;margin-left:4px;vertical-align:middle;}
   .badge.best{background:#8fd6a8;}
   .rv-cards{display:flex;gap:8px;margin-bottom:8px;}
   .rv-card{flex:1;border-radius:8px;padding:8px;text-align:center;background:rgba(255,255,255,0.06);}
@@ -1693,6 +1703,8 @@ let gameOver=false;
 let moveNumber=1;
 let gameLog=[];
 let viewingBoard=null;
+let premove=null;
+let premoveSel=null;
 let viewingIdx=null;
 let reviewInfo=[];
 let hintArrow=null;
@@ -1898,6 +1910,8 @@ function render(){
   boardEl.innerHTML='';
   const kingInCheckColor=displayBoard.isInCheck(displayBoard.turn)?displayBoard.turn:null;
   const kingPos=kingInCheckColor?displayBoard.findKing(kingInCheckColor):null;
+  const lmEntry=viewingBoard?(viewingIdx!==null?gameLog[viewingIdx]:null):gameLog[gameLog.length-1];
+  const lm=lmEntry?lmEntry.move:null;
 
   for(let dr=0;dr<8;dr++){
     for(let dc=0;dc<8;dc++){
@@ -1907,6 +1921,8 @@ function render(){
       sq.dataset.r=r; sq.dataset.c=c;
 
       if(selected&&selected[0]===r&&selected[1]===c)sq.classList.add('selected');
+      if(lm&&((r===lm.fr&&c===lm.fc)||(r===lm.tr&&c===lm.tc)))sq.classList.add('lm');
+      if(!viewingBoard&&((premove&&((r===premove.fr&&c===premove.fc)||(r===premove.tr&&c===premove.tc)))||(premoveSel&&r===premoveSel[0]&&c===premoveSel[1])))sq.classList.add('pm');
       if(kingPos&&kingPos[0]===r&&kingPos[1]===c)sq.classList.add('in-check');
 
       const p=displayBoard.grid[r][c];
@@ -1946,12 +1962,21 @@ function render(){
   }
   drawHintArrow();
   drawEvalBar();
+  drawUserMarks();
 }
 
 // Green arrow showing the better move (review hint while viewing a past position).
 function drawHintArrow(){
   const old=boardEl.querySelector('.hint-arrow');
   if(old)old.remove();
+  const oldIcon=boardEl.querySelector('.mv-icon');
+  if(oldIcon)oldIcon.remove();
+  if(viewingBoard&&viewingIdx!==null&&reviewInfo[viewingIdx]&&gameLog[viewingIdx]){
+    const info=reviewInfo[viewingIdx],mv=gameLog[viewingIdx].move;
+    const [ir,ic]=logicalToDisplay(mv.tr,mv.tc);
+    const target=boardEl.children[ir*8+ic];
+    if(target)target.insertAdjacentHTML('beforeend','<div class="mv-icon '+info.cls+'" title="'+info.label+'">'+(MOVE_SYMBOLS[info.cls]||'')+'</div>');
+  }
   if(!hintArrow||!viewingBoard)return;
   const [fdr,fdc]=logicalToDisplay(hintArrow.fr,hintArrow.fc);
   const [tdr,tdc]=logicalToDisplay(hintArrow.tr,hintArrow.tc);
@@ -1960,8 +1985,8 @@ function drawHintArrow(){
   const head=0.34,half=0.2;
   const bx=x2-ux*head,by=y2-uy*head;
   const svg='<svg class="hint-arrow" viewBox="0 0 8 8" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:6">'+
-    '<line x1="'+(x1+ux*0.18)+'" y1="'+(y1+uy*0.18)+'" x2="'+bx+'" y2="'+by+'" stroke="rgba(60,190,110,0.88)" stroke-width="0.16" stroke-linecap="round"/>'+
-    '<polygon points="'+x2+','+y2+' '+(bx-uy*half)+','+(by+ux*half)+' '+(bx+uy*half)+','+(by-ux*half)+'" fill="rgba(60,190,110,0.88)"/></svg>';
+    '<line x1="'+(x1+ux*0.18)+'" y1="'+(y1+uy*0.18)+'" x2="'+bx+'" y2="'+by+'" stroke="rgba(240,170,50,0.92)" stroke-width="0.16" stroke-linecap="round"/>'+
+    '<polygon points="'+x2+','+y2+' '+(bx-uy*half)+','+(by+ux*half)+' '+(bx+uy*half)+','+(by-ux*half)+'" fill="rgba(240,170,50,0.92)"/></svg>';
   boardEl.insertAdjacentHTML('beforeend',svg);
 }
 
@@ -2042,9 +2067,10 @@ function setStatusForTurn(){
 }
 
 function onSquareClick(r,c){
+  if(userArrows.length||userCircles.length){userArrows=[];userCircles=[];drawUserMarks();}
   if(gameOver)return;
   if(viewingBoard)return;
-  if(board.turn!==humanColor)return;
+  if(board.turn!==humanColor){premoveClick(r,c);return;}
 
   if(selected){
     const move=legalFromSelected.find(m=>m.tr===r&&m.tc===c);
@@ -2067,6 +2093,94 @@ function onSquareClick(r,c){
     legalFromSelected=[];
   }
   render();
+}
+
+// Premoves: while the engine is thinking, pick a piece and a square; it is played
+// automatically if still legal once the engine has moved. Right-click cancels.
+function premoveClick(r,c){
+  const p=board.grid[r][c];
+  if(premoveSel){
+    if(premoveSel[0]===r&&premoveSel[1]===c){premoveSel=null;premove=null;render();return;}
+    if(!(p&&p.color===humanColor)){premove={fr:premoveSel[0],fc:premoveSel[1],tr:r,tc:c};premoveSel=null;render();return;}
+  }
+  if(p&&p.color===humanColor){premoveSel=[r,c];premove=null;}
+  else{premoveSel=null;premove=null;}
+  render();
+}
+function tryPremove(){
+  const pm=premove;
+  premove=null;premoveSel=null;
+  if(!pm||gameOver||board.turn!==humanColor){render();return;}
+  const m=board.generateLegalMoves(humanColor).find(x=>x.fr===pm.fr&&x.fc===pm.fc&&x.tr===pm.tr&&x.tc===pm.tc&&(!x.promotion||x.promotion==='Q'));
+  if(m)setTimeout(()=>{if(!gameOver&&board.turn===humanColor)playMove(m);},120);
+  else render();
+}
+boardEl.addEventListener('contextmenu',e=>e.preventDefault());
+
+// --- Your own arrows and circles (right-click drag / right-click) ---------------
+// Right-drag = arrow, right-click a square = circle. Shift = red, Ctrl = blue, Alt = yellow.
+// Drawing the same arrow/circle again removes it. A left click or any new move clears them.
+let userArrows=[],userCircles=[],marksKey='',markDrag=null;
+function markColor(e){return e.shiftKey?'#e05050':(e.ctrlKey||e.metaKey)?'#4a90e2':e.altKey?'#f0d040':'#3dbb6a';}
+function squareOf(e){
+  const el=e.target&&e.target.closest?e.target.closest('.sq'):null;
+  return el?[parseInt(el.dataset.r,10),parseInt(el.dataset.c,10)]:null;
+}
+boardEl.addEventListener('mousedown',e=>{
+  if(e.button!==2)return;
+  const sq=squareOf(e);
+  if(!sq)return;
+  markDrag={from:sq,to:sq,color:markColor(e)};
+  e.preventDefault();
+});
+boardEl.addEventListener('mousemove',e=>{
+  if(!markDrag)return;
+  const sq=squareOf(e);
+  if(sq&&(sq[0]!==markDrag.to[0]||sq[1]!==markDrag.to[1])){markDrag.to=sq;drawUserMarks();}
+});
+document.addEventListener('mouseup',e=>{
+  if(e.button!==2||!markDrag)return;
+  const d=markDrag;
+  markDrag=null;
+  const to=squareOf(e)||d.to;
+  if(to[0]===d.from[0]&&to[1]===d.from[1]){
+    if(premove||premoveSel){premove=null;premoveSel=null;render();return;} // right-click still cancels a premove
+    const i=userCircles.findIndex(c=>c.r===to[0]&&c.c===to[1]);
+    const same=i>=0&&userCircles[i].color===d.color;
+    if(i>=0)userCircles.splice(i,1);
+    if(!same)userCircles.push({r:to[0],c:to[1],color:d.color});
+  }else{
+    const i=userArrows.findIndex(a=>a.fr===d.from[0]&&a.fc===d.from[1]&&a.tr===to[0]&&a.tc===to[1]);
+    const same=i>=0&&userArrows[i].color===d.color;
+    if(i>=0)userArrows.splice(i,1);
+    if(!same)userArrows.push({fr:d.from[0],fc:d.from[1],tr:to[0],tc:to[1],color:d.color});
+  }
+  drawUserMarks();
+});
+function drawUserMarks(){
+  const key=gameLog.length+'|'+(viewingIdx===null?'':viewingIdx)+'|'+(viewingBoard?1:0);
+  if(key!==marksKey){userArrows=[];userCircles=[];marksKey=key;}
+  const old=boardEl.querySelector('.user-marks');
+  if(old)old.remove();
+  const arrows=userArrows.slice();
+  if(markDrag&&(markDrag.from[0]!==markDrag.to[0]||markDrag.from[1]!==markDrag.to[1]))
+    arrows.push({fr:markDrag.from[0],fc:markDrag.from[1],tr:markDrag.to[0],tc:markDrag.to[1],color:markDrag.color});
+  if(!arrows.length&&!userCircles.length)return;
+  let g='';
+  for(const c of userCircles){
+    const [dr,dc]=logicalToDisplay(c.r,c.c);
+    g+='<circle cx="'+(dc+0.5)+'" cy="'+(dr+0.5)+'" r="0.44" fill="none" stroke="'+c.color+'" stroke-width="0.075" opacity="0.85"/>';
+  }
+  for(const a of arrows){
+    const [fdr,fdc]=logicalToDisplay(a.fr,a.fc);
+    const [tdr,tdc]=logicalToDisplay(a.tr,a.tc);
+    const x1=fdc+0.5,y1=fdr+0.5,x2=tdc+0.5,y2=tdr+0.5;
+    const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
+    const bx=x2-ux*0.36,by=y2-uy*0.36;
+    g+='<g opacity="0.8"><line x1="'+(x1+ux*0.2)+'" y1="'+(y1+uy*0.2)+'" x2="'+bx+'" y2="'+by+'" stroke="'+a.color+'" stroke-width="0.15" stroke-linecap="round"/>'+
+       '<polygon points="'+x2+','+y2+' '+(bx-uy*0.21)+','+(by+ux*0.21)+' '+(bx+uy*0.21)+','+(by-ux*0.21)+'" fill="'+a.color+'"/></g>';
+  }
+  boardEl.insertAdjacentHTML('beforeend','<svg class="user-marks" viewBox="0 0 8 8" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5">'+g+'</svg>');
 }
 
 function showPromotionPicker(fr,fc,tr,tc){
@@ -2293,6 +2407,7 @@ function commitEngineMove(move,color){
   updateClockDisplay();
   if(afterMoveSound(sfx))return;
   setStatusForTurn();
+  tryPremove();
 }
 
 function engineMove(){
@@ -2389,6 +2504,8 @@ function newGame(){
   hintArrow=null;
   reviewInfo=[];
   reviewWin=[];
+  premove=null;
+  premoveSel=null;
   sidePanelEl.classList.remove('reviewing');
   viewingBannerEl.classList.add('hidden');
 
@@ -2546,6 +2663,7 @@ function reviewHintFor(idx){
 }
 
 let reviewWin=[];
+const MOVE_SYMBOLS={brilliant:'!!',great:'!',tricky:'!?',best:'\u2605',excellent:'\u2713',good:'\u2713',inaccuracy:'?!',miss:'\u00d8',mistake:'?',blunder:'??'};
 const REVIEW_ROWS=[['brilliant','Brilliant !!'],['great','Great !'],['tricky','Tricky'],['best','Best'],['excellent','Excellent'],['good','Good'],['inaccuracy','Inaccuracy ?!'],['miss','Miss \u00d8'],['mistake','Mistake ?'],['blunder','Blunder ??']];
 function renderReviewRows(rows,hasHighlights){
   let accSumW=0,countW=0,accSumB=0,countB=0,humanLossSum=0,humanCount=0;
@@ -2578,18 +2696,20 @@ function renderReviewRows(rows,hasHighlights){
   reviewSummaryEl.querySelectorAll('[data-nav]').forEach(btn=>btn.addEventListener('click',()=>reviewStep(btn.dataset.nav)));
 
   reviewListEl.innerHTML='';
-  let moveNum=1,line='';
+  let rowDiv=null;
   rows.forEach((row,i)=>{
-    const notation='<span class="move-link" data-idx="'+i+'">'+moveNotation(row.move)+'</span>';
-    const badge='<span class="badge '+row.cls+'">'+row.label+'</span>';
-    if(row.color===WHITE){line='<b>'+moveNum+'.</b> '+notation+badge;}
-    else{
-      line+=' &nbsp; '+notation+badge;
-      const div=document.createElement('div');div.innerHTML=line;reviewListEl.appendChild(div);
-      moveNum++;line='';
+    const cell='<span class="rv-cell"><span class="move-link" data-idx="'+i+'">'+moveNotation(row.move)+'</span><span class="badge rv-b '+row.cls+'" title="'+row.label+'">'+(MOVE_SYMBOLS[row.cls]||'')+'</span></span>';
+    if(row.color===WHITE){
+      rowDiv=document.createElement('div');rowDiv.className='rv-row';
+      rowDiv.innerHTML='<b>'+(Math.floor(i/2)+1)+'.</b>'+cell+'<span class="rv-cell"></span>';
+      reviewListEl.appendChild(rowDiv);
+    }else if(rowDiv){
+      rowDiv.lastElementChild.outerHTML=cell;rowDiv=null;
+    }else{
+      const d=document.createElement('div');d.className='rv-row';
+      d.innerHTML='<b>'+(Math.floor(i/2)+1)+'...</b><span class="rv-cell"></span>'+cell;reviewListEl.appendChild(d);
     }
   });
-  if(line){const div=document.createElement('div');div.innerHTML=line;reviewListEl.appendChild(div);}
   reviewInfo=rows.map(r=>({best:r.best,label:r.label,cls:r.cls,winLoss:r.winLoss}));
   reviewBtn.disabled=false;
   if(viewingIdx!==null)viewHistoricalPosition(viewingIdx);
@@ -2660,8 +2780,7 @@ async function reviewWithStockfish(){
   }
   if(log!==gameLog)return;
   const clamp=(v)=>Math.max(-1000,Math.min(1000,v));
-  const rows=[];
-  for(let i=0;i<n;i++){
+  const judgeAt=(i,prevRowWinLoss)=>{
     const {move,color}=log[i];
     const L=evals[i].lines||[];
     const top=L[0]||{cp:evals[i].cp,mate:evals[i].mate,move:evals[i].bestmove};
@@ -2691,13 +2810,24 @@ async function reviewWithStockfish(){
         tempting=!!(sm&&(sm.captured||sm.enPassant));
       }
     }
-    const prevWinLoss=rows.length?rows[rows.length-1].winLoss:0;
+    const prevWinLoss=prevRowWinLoss;
     const bigDrop=!playedIsTop&&winPct(topCp)-winPct(playedCp)>20;
     const lostMaterial=bigDrop?isPieceSacrifice(log[i].before,move,color):false;
     const j=judgeMove({bestCp:topCp,playedCp,playedIsBest:playedIsTop,altCp,isSacrifice,isRecapture,tempting,prevWinLoss,lostMaterial,canHighlight:true});
     const loss=Math.max(0,Math.min(2000,playedIsTop?0:clamp(topCp)-clamp(playedCp)));
     const afterMover=-sfMoverCp(evals[i+1]);
-    rows.push({move,color,label:j.label,cls:j.cls,loss,winLoss:j.winLoss,best:top.move||null,whiteWin:winPct(color===WHITE?afterMover:-afterMover)});
+    return {move,color,label:j.label,cls:j.cls,loss,winLoss:j.winLoss,best:top.move||null,whiteWin:winPct(color===WHITE?afterMover:-afterMover)};
+  };
+  const rows=[];
+  for(let i=0;i<n;i++)rows.push(judgeAt(i,rows.length?rows[rows.length-1].winLoss:0));
+  // Brilliant/Great are rare, so double-check those candidates with a longer search
+  // and drop the label if the deeper analysis no longer agrees.
+  for(let i=0;i<n;i++){
+    if(rows[i].cls!=='brilliant'&&rows[i].cls!=='great')continue;
+    if(log!==gameLog)return;
+    reviewSummaryEl.textContent='Double-checking move '+(i+1)+'...';
+    try{evals[i]=await sfRequest({moves:uci.slice(0,i),movetime:1800,elo:null,multipv:2});}catch(e){}
+    rows[i]=judgeAt(i,i?rows[i-1].winLoss:0);
   }
   renderReviewRows(rows,true);
 }
