@@ -10,5 +10,5 @@
 ### The board now moves alongside scrolling
 ### Sounds added for moves, checks, checkmate
 ### Some minor detail changes
-## Now Bash scripts!
+## Now Bash scripts! (fully tested)
 ## You're looking at Markdown!
