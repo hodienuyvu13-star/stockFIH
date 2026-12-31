@@ -9,6 +9,7 @@
 ## Windows with parental controls blocking cmd and pwsh read this:
 ### Ask your parents or administrator for permission to open the programs, you should go as far as swearing an oath if you want it so bad.
 ### We have server.sh, just in case. Running it is left as an exercise for you, I don't want to do this.
+### The Bash scripts work with socat and jq only, can't forget installing those.
 ## The Engine dropdown switches to Stockfish by itself once it is connected.
 ## Without the .exe the game still works with the built-in engine.
 
