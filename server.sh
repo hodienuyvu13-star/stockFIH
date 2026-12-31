@@ -1,210 +1,400 @@
 #!/bin/bash
-export LC_ALL=C
-SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-ROOT="$(dirname "$SELF")"
-UCI_RE='^[a-h][1-8][a-h][1-8][qrbn]?$'
+
+now_ms() {
+    local t=${EPOCHREALTIME/[.,]/}
+    echo $((t / 1000))
+}
+
 find_engine() {
-    if [[ -n $STOCKFISH_PATH && -f $STOCKFISH_PATH ]]; then echo "$STOCKFISH_PATH"; return; fi
+    if [[ -n $STOCKFISH_PATH && -f $STOCKFISH_PATH ]]; then
+        realpath "$STOCKFISH_PATH"
+        return
+    fi
     local d f
     for d in "$ROOT" "$ROOT/stockfish" "$ROOT"/*[Ss]tockfish*/; do
-        for f in "$d"/stockfish*; do
-            [[ -f $f && ${f##*/} != *.* ]] || continue
-            chmod +x "$f" 2>/dev/null
-            echo "$f"; return
+        for f in "$d"/[Ss]tockfish*.[Ee][Xx][Ee]; do
+            if [[ -f $f ]]; then
+                realpath "$f"
+                return
+            fi
         done
     done
-    command -v stockfish || { [[ -x /usr/games/stockfish ]] && echo /usr/games/stockfish; }
 }
+
 find_page() {
-    local f last=
-    for f in "$ROOT"/StockFIH_chess_engine*.html; do [[ -f $f ]] && last=$f; done
-    if [[ -z $last ]]; then
-        for f in "$ROOT"/*.html; do [[ -f $f ]] && { last=$f; break; }; done
+    local f page=""
+    for f in "$ROOT"/StockFIH_chess_engine*.html; do
+        [[ -f $f ]] && page=$f
+    done
+    if [[ -z $page ]]; then
+        for f in "$ROOT"/*.html; do
+            [[ -f $f ]] && { page=$f; break; }
+        done
     fi
-    echo "$last"
+    echo "$page"
 }
-send() { printf '%s\n' "$1" >&3; }
-now_ms() { local t=${EPOCHREALTIME/[.,]/}; [[ -n $t ]] && echo $((t / 1000)) || date +%s%3N; }
-read_line() {
-    local t part
-    printf -v t '%d.%03d' $(($1 / 1000)) $(($1 % 1000))
-    LINE=
-    IFS= read -r -t "$t" part <&4 || return 1
-    LINE=${part%$'\r'}
+
+send_engine() {
+    printf '%s\n' "$1" >&4
 }
-engine_alive() { [[ -s $RUN/pid ]] && kill -0 "$(<"$RUN/pid")" 2>/dev/null; }
-stop_engine() {
-    [[ -s $RUN/pid ]] && kill "$(<"$RUN/pid")" 2>/dev/null
-    rm -f "$RUN/pid"
+
+engine_alive() {
+    local pid
+    [[ -s $RUN/pid ]] && read -r pid < "$RUN/pid" && kill -0 "$pid" 2>/dev/null
 }
+
+read_engine_line() {
+    local deadline=$(($(now_ms) + $1)) part="" buf=""
+    LINE=""
+    while (($(now_ms) < deadline)); do
+        if IFS= read -r -t 0.1 part <&5; then
+            LINE=$buf$part
+            LINE=${LINE%$'\r'}
+            return 0
+        fi
+        buf+=$part
+        engine_alive || return 2
+    done
+    return 1
+}
+
 wait_token() {
-    local end=$(($(now_ms) + $2)) left
-    while :; do
-        left=$((end - $(now_ms)))
-        ((left > 0)) || { ERR="Stockfish timed out waiting for $1"; return 1; }
-        engine_alive || { ERR='Stockfish process ended unexpectedly'; return 1; }
-        ((left > 500)) && left=500
-        read_line "$left" || continue
-        [[ $LINE == 'id name '* ]] && echo "${LINE:8}" > "$RUN/name"
-        [[ $LINE == "$1" ]] && return 0
+    local token=$1 deadline=$(($(now_ms) + $2)) left
+    while true; do
+        left=$((deadline - $(now_ms)))
+        ((left > 0)) || { ERR="Stockfish timed out waiting for $token"; return 1; }
+        read_engine_line "$left"
+        case $? in
+            2) ERR="Stockfish process ended unexpectedly"; return 1 ;;
+            0)
+                [[ $LINE == "id name "* ]] && printf '%s\n' "${LINE:8}" > "$RUN/name"
+                [[ $LINE == "$token" ]] && return 0
+                ;;
+        esac
     done
 }
+
+stop_engine() {
+    local file pid
+    for file in "$RUN/pid" "$RUN/feeder"; do
+        if [[ -s $file ]] && read -r pid < "$file"; then
+            kill "$pid" 2>/dev/null
+        fi
+        rm -f "$file"
+    done
+}
+
+drain_engine() {
+    local junk
+    while IFS= read -r -t 0.05 junk <&5; do :; done
+}
+
 start_engine() {
     if engine_alive; then
-        send isready; wait_token readyok 10000 && return 0
+        send_engine stop
+        send_engine isready
+        wait_token readyok 30000 && return 0
         stop_engine
     fi
-    while read_line 50; do :; done
-    (cd "$(dirname "$ENGINE")" && exec "$ENGINE" <"$RUN/in" >"$RUN/out" 2>/dev/null 3>&- 4>&- 9>&-) &
+    stop_engine
+    drain_engine
+    (
+        cd "$(dirname "$EXE")" || exit 1
+        exec "$EXE" \
+            < <(echo "$BASHPID" > "$RUN/feeder"; exec cat 0<> "$RUN/in" 2>/dev/null 4>&- 5>&- 9>&-) \
+            > >(exec cat >> "$RUN/out" 2>/dev/null 4>&- 5>&- 9>&-) \
+            2> "$RUN/err" 4>&- 5>&- 9>&-
+    ) &
     echo $! > "$RUN/pid"
-    send uci
-    wait_token uciok 20000 || { stop_engine; return 1; }
-    send "setoption name Threads value $THREADS"
-    send "setoption name Hash value $HASH_MB"
-    send isready
+    send_engine uci
+    if ! wait_token uciok 20000; then
+        [[ -s $RUN/err ]] && ERR+=": $(tr '\r\n' '  ' < "$RUN/err" | head -c 300)"
+        stop_engine
+        return 1
+    fi
+    send_engine "setoption name Threads value $THREADS"
+    send_engine "setoption name Hash value $HASH_MB"
+    send_engine isready
     wait_token readyok 30000 || { stop_engine; return 1; }
 }
-search() {
+
+run_search() {
+    local depth=$1 movetime=$2 elo=$3 multipv=$4 moves=$5
+    local limit deadline left stop_sent=0 kind="" value="" d=0 idx move best
+    local -a lkind lvalue lmove
     start_engine || return 1
-    send "setoption name MultiPV value $MULTIPV"
-    if ((ELO > 0)); then
-        send 'setoption name UCI_LimitStrength value true'
-        send "setoption name UCI_Elo value $ELO"
+    send_engine "setoption name MultiPV value $multipv"
+    if ((elo > 0)); then
+        send_engine "setoption name UCI_LimitStrength value true"
+        send_engine "setoption name UCI_Elo value $elo"
     else
-        send 'setoption name UCI_LimitStrength value false'
+        send_engine "setoption name UCI_LimitStrength value false"
     fi
-    send "position startpos${MOVES:+ moves $MOVES}"
-    local limit
-    if ((DEPTH > 0)); then send "go depth $DEPTH"; limit=60000
-    else send "go movetime $MOVETIME"; limit=$((MOVETIME + 5000)); fi
-    local end=$(($(now_ms) + limit)) left stopped=0
-    local kind= value=0 depth=0 idx move best
-    local -a kinds=() values=() pvs=()
-    while :; do
-        left=$((end - $(now_ms)))
+    send_engine "position startpos${moves:+ moves $moves}"
+    if ((depth > 0)); then
+        send_engine "go depth $depth"
+        limit=60000
+    else
+        send_engine "go movetime $movetime"
+        limit=$((movetime + 5000))
+    fi
+    deadline=$(($(now_ms) + limit))
+    while true; do
+        left=$((deadline - $(now_ms)))
         if ((left <= 0)); then
-            ((stopped)) && { ERR='Stockfish did not answer in time'; return 1; }
-            send stop; stopped=1; end=$(($(now_ms) + 3000)); continue
+            if ((!stop_sent)); then
+                send_engine stop
+                stop_sent=1
+                deadline=$(($(now_ms) + 3000))
+                continue
+            fi
+            ERR="Stockfish did not answer in time"
+            return 1
         fi
-        engine_alive || { ERR='Stockfish process ended unexpectedly'; return 1; }
-        ((left > 500)) && left=500
-        read_line "$left" || continue
-        if [[ $LINE == 'info '* && ! $LINE =~ \ (lowerbound|upperbound) && $LINE =~ \ score\ (cp|mate)\ (-?[0-9]+) ]]; then
-            kind=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]} idx=1 move=
+        read_engine_line "$left"
+        case $? in
+            2) ERR="Stockfish process ended unexpectedly"; return 1 ;;
+            1) continue ;;
+        esac
+        if [[ $LINE == "info "* && ! $LINE =~ \ (lowerbound|upperbound) && $LINE =~ \ score\ (cp|mate)\ (-?[0-9]+) ]]; then
+            kind=${BASH_REMATCH[1]}
+            value=${BASH_REMATCH[2]}
+            idx=1
             [[ $LINE =~ \ multipv\ ([0-9]+) ]] && idx=${BASH_REMATCH[1]}
+            move=""
             [[ $LINE =~ \ pv\ ([a-h][1-8][a-h][1-8][qrbn]?) ]] && move=${BASH_REMATCH[1]}
-            kinds[idx]=$kind values[idx]=$value pvs[idx]=$move
-            ((idx == 1)) && [[ $LINE =~ \ depth\ ([0-9]+) ]] && depth=${BASH_REMATCH[1]}
+            lkind[idx]=$kind
+            lvalue[idx]=$value
+            lmove[idx]=$move
+            if ((idx == 1)) && [[ $LINE =~ \ depth\ ([0-9]+) ]]; then
+                d=${BASH_REMATCH[1]}
+            fi
         elif [[ $LINE == bestmove* ]]; then
             read -r _ best _ <<< "$LINE"
-            [[ $best =~ $UCI_RE ]] || best=
-            break
+            [[ $best =~ ^[a-h][1-8][a-h][1-8][qrbn]?$ ]] || best=""
+            if [[ -n ${lkind[1]} ]]; then
+                kind=${lkind[1]}
+                value=${lvalue[1]}
+            fi
+            local items="" i cp mate mv
+            for i in "${!lkind[@]}"; do
+                cp=null mate=null mv=null
+                [[ ${lkind[i]} == cp ]] && cp=${lvalue[i]}
+                [[ ${lkind[i]} == mate ]] && mate=${lvalue[i]}
+                [[ -n ${lmove[i]} ]] && mv="\"${lmove[i]}\""
+                items+="${items:+,}{\"cp\":$cp,\"mate\":$mate,\"move\":$mv}"
+            done
+            cp=null mate=null mv=null
+            [[ $kind == cp ]] && cp=$value
+            [[ $kind == mate ]] && mate=$value
+            [[ -n $best ]] && mv="\"$best\""
+            RESULT="{\"bestmove\":$mv,\"cp\":$cp,\"mate\":$mate,\"depth\":$d,\"lines\":[$items]}"
+            return 0
         fi
     done
-    local items=() i
-    for i in "${!kinds[@]}"; do
-        items+=("$(jq -nc --arg k "${kinds[i]}" --argjson v "${values[i]}" --arg m "${pvs[i]}" \
-            '{cp: (if $k=="cp" then $v else null end), mate: (if $k=="mate" then $v else null end), move: (if $m=="" then null else $m end)}')")
-    done
-    [[ -n ${kinds[1]} ]] && kind=${kinds[1]} value=${values[1]}
-    local joined; joined=$(IFS=,; echo "${items[*]}")
-    RESULT=$(jq -nc --arg b "$best" --arg k "$kind" --argjson v "$value" --argjson d "$depth" --argjson l "[$joined]" \
-        '{bestmove: (if $b=="" then null else $b end), cp: (if $k=="cp" then $v else null end), mate: (if $k=="mate" then $v else null end), depth: $d, lines: $l}')
 }
-CORS=$'Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\n'
-head_() {
-    printf 'HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %s\r\nConnection: close\r\n%s\r\n' "$1" "$2" "$3" "$4"
-}
-send_json() { head_ "$1" application/json ${#2} "$CORS"; printf '%s' "$2"; }
-send_text() { head_ "$1" 'text/plain; charset=utf-8' ${#2}; printf '%s' "$2"; }
-send_file() { head_ '200 OK' "$2" "$(($(wc -c < "$1")))" "$3"; cat -- "$1"; }
-send_err()  { send_json "$1" "$(jq -nc --arg e "$2" '{error: $e}')"; }
+
 parse_body() {
-    local out
-    out=$(jq -er --arg re "$UCI_RE" '
-        def clamp(lo; hi): tonumber | round | if . < lo then lo elif . > hi then hi else . end;
-        def opt(lo; hi; d): if . and . != 0 then clamp(lo; hi) else d end;
-        (.moves | if . == null then [] elif type == "array" then . else [.] end) as $m
-        | if ($m | length) > 800 or ($m | all(type == "string" and test($re)) | not) then error("bad") else . end
-        | "\(.movetime | opt(20; 60000; 1000)) \(.depth | opt(1; 40; 0)) \(.elo | opt(1320; 3190; 0)) \(.multipv | opt(1; 3; 1)) \($m | join(" "))"
-    ' <<< "$1" 2>/dev/null) || return 1
-    read -r MOVETIME DEPTH ELO MULTIPV MOVES <<< "$out"
+    jq -er '
+        def num($k; $lo; $hi; $def):
+            if (.[$k] // 0) == 0 then $def
+            else .[$k] | tonumber | round | [., $lo] | max | [., $hi] | min end;
+        if type != "object" then error("bad") else . end
+        | (.moves | if type == "array" then . else [.] end) as $m
+        | if ($m | length) > 800 or any($m[]; type != "string" or (test("\\A[a-h][1-8][a-h][1-8][qrbn]?\\z") | not))
+          then error("bad") else . end
+        | "\(num("depth"; 1; 40; 0)) \(num("movetime"; 20; 60000; 1000)) \(num("elo"; 1320; 3190; 0)) \(num("multipv"; 1; 3; 1)) \($m | join(" "))"
+    ' 2>/dev/null
 }
-handle() {
-    local method target path header len=0 body= page
+
+json_string() {
+    jq -cn --arg s "$1" '$s'
+}
+
+reason() {
+    case $1 in
+        200) echo OK ;;
+        204) echo "No Content" ;;
+        400) echo "Bad Request" ;;
+        404) echo "Not Found" ;;
+        500) echo "Internal Server Error" ;;
+        503) echo "Service Unavailable" ;;
+    esac
+}
+
+head_out() {
+    printf 'HTTP/1.1 %s %s\r\nContent-Length: %s\r\nConnection: close\r\n' "$1" "$(reason "$1")" "$2"
+}
+
+cors() {
+    printf 'Access-Control-Allow-Origin: *\r\n'
+    printf 'Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n'
+    printf 'Access-Control-Allow-Headers: Content-Type\r\n'
+    printf 'Access-Control-Allow-Private-Network: true\r\n'
+}
+
+send_json() {
+    local LC_ALL=C
+    head_out "$1" "${#2}"
+    cors
+    printf 'Content-Type: application/json\r\n\r\n%s' "$2"
+}
+
+send_text() {
+    local LC_ALL=C
+    head_out "$1" "${#2}"
+    printf 'Content-Type: text/plain; charset=utf-8\r\n\r\n%s' "$2"
+}
+
+send_file() {
+    head_out 200 "$(wc -c < "$1")"
+    printf 'Content-Type: %s\r\n' "$2"
+    [[ -n $3 ]] && printf 'Cache-Control: %s\r\n' "$3"
+    printf '\r\n'
+    cat "$1"
+}
+
+open_engine_pipes() {
+    exec 4<> "$RUN/in" 5<> "$RUN/out" 9> "$RUN/lock"
+    flock 9
+}
+
+handle_request() {
+    local method target path header length=0 body="" parsed page full mime name
+    local depth movetime elo multipv moves
     IFS=' ' read -r -t 10 method target _ || return
     while IFS= read -r -t 10 header; do
         header=${header%$'\r'}
         [[ -z $header ]] && break
-        [[ ${header,,} =~ ^content-length:\ *([0-9]+) ]] && len=$((10#${BASH_REMATCH[1]}))
+        [[ ${header,,} =~ ^content-length:[[:space:]]*([0-9]{1,7}) ]] && length=$((10#${BASH_REMATCH[1]}))
     done
     path=${target%%\?*}
-    exec 3<>"$RUN/in" 4<>"$RUN/out" 9>"$RUN/lock"
-    case "$method $path" in
-        OPTIONS\ *) head_ '204 No Content' text/plain 0 "$CORS" ;;
-        'GET /'|'GET /index.html')
-            page=$(find_page)
-            if [[ -n $page ]]; then send_file "$page" 'text/html; charset=utf-8'
-            else send_text '404 Not Found' 'No chess HTML file found next to server.sh'; fi ;;
-        'GET /api/status')
-            if [[ -z $ENGINE ]]; then
-                send_json '200 OK' '{"ok":false,"error":"Stockfish executable not found. Put the stockfish folder next to server.sh."}'
-                return
-            fi
-            flock 9
-            if start_engine; then
-                send_json '200 OK' "$(jq -nc --arg n "$(cat "$RUN/name" 2>/dev/null || echo Stockfish)" --argjson t "$THREADS" --argjson h "$HASH_MB" \
-                    '{ok: true, name: $n, threads: $t, hashMb: $h, eloMin: 1320, eloMax: 3190}')"
-            else
-                send_json '200 OK' "$(jq -nc --arg e "Could not start Stockfish: $ERR" '{ok: false, error: $e}')"
-            fi ;;
-        'POST /api/go')
-            [[ -n $ENGINE ]] || { send_err '503 Service Unavailable' 'Stockfish executable not found'; return; }
-            ((len > 0 && len <= 65536)) && body=$(timeout 10 head -c "$len")
-            parse_body "$body" || { send_err '400 Bad Request' 'Bad request'; return; }
-            flock 9
-            if search; then send_json '200 OK' "$RESULT"
-            else stop_engine; send_err '500 Internal Server Error' "$ERR"; fi ;;
-        'GET /textures/'*)
-            local rel full tex type=
-            rel=${path#/}; rel=${rel//\\/}; printf -v rel '%b' "${rel//%/\\x}"
-            full=$(realpath -e -- "$ROOT/$rel" 2>/dev/null)
-            tex=$(realpath -m -- "$ROOT/textures")
-            case ${full,,} in
-                *.svg) type=image/svg+xml ;; *.png) type=image/png ;;
-                *.webp) type=image/webp ;; *.jpg|*.jpeg) type=image/jpeg ;;
-            esac
-            if [[ -n $type && -f $full && $full == "$tex"/* ]]; then send_file "$full" "$type" $'Cache-Control: no-cache\r\n'
-            else send_text '404 Not Found' 'Not found'; fi ;;
-        *) send_text '404 Not Found' 'Not found' ;;
-    esac
+
+    if [[ $method == OPTIONS ]]; then
+        head_out 204 0
+        cors
+        printf '\r\n'
+    elif [[ $method == GET && ($path == / || $path == /index.html) ]]; then
+        page=$(find_page)
+        if [[ -z $page ]]; then
+            send_text 404 "No chess HTML file found next to server.sh"
+        else
+            send_file "$page" "text/html; charset=utf-8"
+        fi
+    elif [[ $method == GET && $path == /api/status ]]; then
+        if [[ -z $EXE ]]; then
+            send_json 200 '{"ok":false,"error":"Stockfish executable not found. Put the stockfish folder next to server.sh."}'
+            return
+        fi
+        open_engine_pipes
+        if start_engine; then
+            name=Stockfish
+            [[ -s $RUN/name ]] && name=$(< "$RUN/name")
+            send_json 200 "{\"ok\":true,\"name\":$(json_string "$name"),\"threads\":$THREADS,\"hashMb\":$HASH_MB,\"eloMin\":1320,\"eloMax\":3190}"
+        else
+            send_json 200 "{\"ok\":false,\"error\":$(json_string "Could not start Stockfish: $ERR")}"
+        fi
+    elif [[ $method == POST && $path == /api/go ]]; then
+        if [[ -z $EXE ]]; then
+            send_json 503 '{"error":"Stockfish executable not found"}'
+            return
+        fi
+        if ((length > 0 && length <= 1048576)); then
+            LC_ALL=C read -r -t 10 -N "$length" body
+        fi
+        if ! parsed=$(parse_body <<< "$body") || [[ -z $parsed ]]; then
+            send_json 400 '{"error":"Bad request"}'
+            return
+        fi
+        read -r depth movetime elo multipv moves <<< "$parsed"
+        open_engine_pipes
+        if run_search "$depth" "$movetime" "$elo" "$multipv" "$moves"; then
+            send_json 200 "$RESULT"
+        else
+            stop_engine
+            send_json 500 "{\"error\":$(json_string "$ERR")}"
+        fi
+    elif [[ $method == GET && $path == /textures/* ]]; then
+        full=${path#/}
+        full=${full//%/\\x}
+        printf -v full '%b' "$full"
+        full=$(realpath -m -- "$ROOT/$full")
+        case ${full,,} in
+            *.svg) mime=image/svg+xml ;;
+            *.png) mime=image/png ;;
+            *.webp) mime=image/webp ;;
+            *.jpg | *.jpeg) mime=image/jpeg ;;
+            *) mime="" ;;
+        esac
+        if [[ -n $mime && $full == "$ROOT/textures/"* && -f $full ]]; then
+            send_file "$full" "$mime" no-cache
+        else
+            send_text 404 "Not found"
+        fi
+    else
+        send_text 404 "Not found"
+    fi
 }
-if [[ $1 == --handle ]]; then handle; exit 0; fi
-for c in socat jq flock realpath; do
-    command -v "$c" >/dev/null || { echo "Missing '$c'. Try: sudo apt install socat jq"; exit 1; }
-done
-PORT=${PORT:-8787}
-cpus=$(($(nproc) - 1)); ((cpus > 8)) && cpus=8; ((cpus < 1)) && cpus=1
-export THREADS=${THREADS:-$cpus} HASH_MB=${HASH_MB:-256}
-export ENGINE="$(find_engine)"
-export RUN="$(mktemp -d /tmp/stockfih.XXXXXX)"
-mkfifo "$RUN/in" "$RUN/out"
-exec 3<>"$RUN/in" 4<>"$RUN/out"
-printf '#!/usr/bin/env bash\nexec bash %q --handle\n' "$SELF" > "$RUN/handle"
-chmod +x "$RUN/handle"
-cleanup() { [[ -n $SERVER ]] && kill "$SERVER" 2>/dev/null; stop_engine; rm -rf "$RUN"; }
-trap cleanup EXIT
-trap 'exit 0' INT TERM HUP
-socat "TCP-LISTEN:$PORT,bind=127.0.0.1,reuseaddr,fork" "EXEC:$RUN/handle" 3>&- 4>&- &
-SERVER=$!
-sleep 0.3
-kill -0 "$SERVER" 2>/dev/null || { echo "Could not start the server on port $PORT. Is another copy already running?"; exit 1; }
-echo "StockFIH bridge running at http://localhost:$PORT"
-if [[ -n $ENGINE ]]; then echo "Stockfish: $ENGINE"
-else echo 'NOTE: Stockfish not found (looked next to this script, in ./stockfish and on PATH). The built-in engine still works.'; fi
-echo "Threads: $THREADS, Hash: $HASH_MB MB"
-echo 'Press Ctrl+C to stop.'
-if command -v wslview >/dev/null; then wslview "http://localhost:$PORT/" >/dev/null 2>&1 &
-elif command -v xdg-open >/dev/null; then xdg-open "http://localhost:$PORT/" >/dev/null 2>&1 &
+
+cleanup() {
+    [[ -n $SERVER_PID ]] && kill "$SERVER_PID" 2>/dev/null
+    stop_engine
+    rm -rf "$RUN"
+}
+
+main() {
+    local tool cores url
+    for tool in socat jq flock realpath; do
+        command -v "$tool" > /dev/null || { echo "Missing required tool: $tool"; exit 1; }
+    done
+
+    export ROOT SF_SELF RUN EXE PORT THREADS HASH_MB
+    SF_SELF=$(realpath "${BASH_SOURCE[0]}")
+    ROOT=$(dirname "$SF_SELF")
+    PORT=${PORT:-8787}
+    cores=$(($(nproc) - 1))
+    ((cores > 8)) && cores=8
+    ((cores < 1)) && cores=1
+    THREADS=${THREADS:-$cores}
+    HASH_MB=${HASH_MB:-256}
+    EXE=$(find_engine)
+    [[ -n $EXE && ! -x $EXE ]] && chmod +x "$EXE"
+
+    RUN=$(mktemp -d)
+    mkfifo "$RUN/in" "$RUN/out"
+    exec 7<> "$RUN/in" 8<> "$RUN/out"
+    trap cleanup EXIT
+    trap 'exit 0' INT TERM HUP
+
+    socat "TCP-LISTEN:$PORT,bind=127.0.0.1,reuseaddr,fork" SYSTEM:'exec bash \"$SF_SELF\" --handle' &
+    SERVER_PID=$!
+    sleep 0.5
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+        echo "Could not start the server on port $PORT."
+        echo "Is another copy already running? Close it and try again."
+        exit 1
+    fi
+
+    url="http://localhost:$PORT"
+    echo "StockFIH bridge running at $url"
+    if [[ -n $EXE ]]; then
+        echo "Stockfish: $EXE"
+    else
+        echo "NOTE: Stockfish .exe not found (looked next to this script and in ./stockfish). The built-in engine still works."
+    fi
+    echo "Threads: $THREADS, Hash: $HASH_MB MB"
+    echo "Press Ctrl+C to stop."
+
+    if command -v xdg-open > /dev/null; then
+        xdg-open "$url/" > /dev/null 2>&1 &
+    fi
+
+    wait "$SERVER_PID"
+}
+
+shopt -s nullglob
+if [[ $1 == --handle ]]; then
+    handle_request
+else
+    main
 fi
-wait "$SERVER"
