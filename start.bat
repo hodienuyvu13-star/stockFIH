@@ -17,4 +17,5 @@ if errorlevel 1 (
     node server.js
   )
 )
+
 pause
