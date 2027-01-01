@@ -10,6 +10,16 @@
 ### Ask your parents or administrator for permission to open the programs, you should go as far as swearing an oath if you want it so bad.
 ### We have server.sh, just in case. Running it is left as an exercise for you, I don't want to do this.
 ### The Bash scripts work with socat and jq only, can't forget installing those.
+## If this repo can't run properly:
+### Unblock start.bat in Properties (right-click the file then click on Properties then Check the Unblock box)
+### Disable Smart App Control
+```
+1. Press Win + I (or open the Start menu and search Windows Security).
+2. Go to Privacy & security > Windows Security.
+3. Select App & browser control.
+4. Click Smart App Control settings.
+5. Choose Off and click Yes on the confirmation prompt
+```
 ## The Engine dropdown switches to Stockfish by itself once it is connected.
 ## Without the .exe the game still works with the built-in engine.
 
