@@ -428,6 +428,7 @@
       <button class="primary" id="newGameBtn" style="width:100%;">New game</button>
       <p class="status" id="status">White to move.</p>
       <p class="status" id="engineInfo"></p>
+      <p class="status" id="settingsNote" style="font-size:12px;opacity:.8"></p>
     </div>
     <div class="card hidden" id="clockCard">
       <div class="clock-row" id="clockWhite"><span class="label">White</span><span id="clockWhiteTime">5:00</span></div>
@@ -1866,7 +1867,8 @@ function logicalToDisplay(r,c){
 }
 
 function animateMove(move){
-  const cellSize=64;
+  const firstSq=boardEl.children[0];
+  const cellSize=(firstSq&&firstSq.getBoundingClientRect().width)||64;
   function getSquareEl(r,c){
     const [dr,dc]=logicalToDisplay(r,c);
     return boardEl.children[dr*8+dc];
@@ -1975,7 +1977,7 @@ function drawHintArrow(){
     const info=reviewInfo[viewingIdx],mv=gameLog[viewingIdx].move;
     const [ir,ic]=logicalToDisplay(mv.tr,mv.tc);
     const target=boardEl.children[ir*8+ic];
-    if(target)target.insertAdjacentHTML('beforeend','<div class="mv-icon '+info.cls+'" title="'+info.label+'">'+(MOVE_SYMBOLS[info.cls]||'')+'</div>');
+    if(target)target.insertAdjacentHTML('beforeend','<div class="mv-icon '+info.cls+'" title="'+escHtml(info.label)+'">'+(MOVE_SYMBOLS[info.cls]||'')+'</div>');
   }
   if(!hintArrow||!viewingBoard)return;
   const [fdr,fdc]=logicalToDisplay(hintArrow.fr,hintArrow.fc);
@@ -2034,6 +2036,20 @@ function logMove(m,color,idx){
   movelogEl.scrollTop=movelogEl.scrollHeight;
 }
 
+function positionKey(grid,turn,castling,ep){
+  let k=turn+'|';
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){const p=grid[r][c];k+=p?(p.color+p.type):'.';}
+  return k+'|'+JSON.stringify(castling)+'|'+JSON.stringify(ep);
+}
+function isThreefold(){
+  const key=positionKey(board.grid,board.turn,board.castling,board.enPassant);
+  let n=1;
+  for(const e of gameLog){
+    const b=e.before;
+    if(positionKey(b.grid,b.turn,b.castling,b.enPassant)===key)n++;
+  }
+  return n>=3;
+}
 function checkGameEnd(){
   const current=board.turn;
   if(board.isCheckmate(current)){
@@ -2051,6 +2067,12 @@ function checkGameEnd(){
   }
   if(board.halfmove>=100){
     statusEl.textContent='Draw by 50-move rule.';
+    gameOver=true;
+    stopClock();
+    return true;
+  }
+  if(isThreefold()){
+    statusEl.textContent='Draw by threefold repetition.';
     gameOver=true;
     stopClock();
     return true;
@@ -2101,7 +2123,19 @@ function premoveClick(r,c){
   const p=board.grid[r][c];
   if(premoveSel){
     if(premoveSel[0]===r&&premoveSel[1]===c){premoveSel=null;premove=null;render();return;}
-    if(!(p&&p.color===humanColor)){premove={fr:premoveSel[0],fc:premoveSel[1],tr:r,tc:c};premoveSel=null;render();return;}
+    if(!(p&&p.color===humanColor)){
+      const sel=premoveSel,piece=board.grid[sel[0]][sel[1]];
+      premoveSel=null;
+      if(piece&&piece.type==='P'&&r===(humanColor===WHITE?0:7)){
+        showPromotionPicker(sel[0],sel[1],r,c,type=>{
+          const mv=board.turn===humanColor?board.generateLegalMoves(humanColor).find(x=>x.fr===sel[0]&&x.fc===sel[1]&&x.tr===r&&x.tc===c&&x.promotion===type):null;
+          if(mv&&!gameOver)playMove(mv);
+          else{premove={fr:sel[0],fc:sel[1],tr:r,tc:c,promo:type};render();}
+        });
+        render();return;
+      }
+      premove={fr:sel[0],fc:sel[1],tr:r,tc:c};render();return;
+    }
   }
   if(p&&p.color===humanColor){premoveSel=[r,c];premove=null;}
   else{premoveSel=null;premove=null;}
@@ -2111,7 +2145,7 @@ function tryPremove(){
   const pm=premove;
   premove=null;premoveSel=null;
   if(!pm||gameOver||board.turn!==humanColor){render();return;}
-  const m=board.generateLegalMoves(humanColor).find(x=>x.fr===pm.fr&&x.fc===pm.fc&&x.tr===pm.tr&&x.tc===pm.tc&&(!x.promotion||x.promotion==='Q'));
+  const m=board.generateLegalMoves(humanColor).find(x=>x.fr===pm.fr&&x.fc===pm.fc&&x.tr===pm.tr&&x.tc===pm.tc&&(!x.promotion||x.promotion===(pm.promo||'Q')));
   if(m)setTimeout(()=>{if(!gameOver&&board.turn===humanColor)playMove(m);},120);
   else render();
 }
@@ -2183,15 +2217,16 @@ function drawUserMarks(){
   boardEl.insertAdjacentHTML('beforeend','<svg class="user-marks" viewBox="0 0 8 8" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5">'+g+'</svg>');
 }
 
-function showPromotionPicker(fr,fc,tr,tc){
+function showPromotionPicker(fr,fc,tr,tc,onPick){
   promoBox.innerHTML='';
-  const color=board.turn;
+  const color=onPick?humanColor:board.turn;
   for(const type of ['Q','R','B','N']){
     const div=document.createElement('div');
     div.className='promo-piece';
     div.appendChild(makePieceImg(color,type,'promo-img'));
     div.addEventListener('click',()=>{
       promoModal.classList.add('hidden');
+      if(onPick){onPick(type);return;}
       const legal=board.generateLegalMoves(humanColor);
       const move=legal.find(m=>m.fr===fr&&m.fc===fc&&m.tr===tr&&m.tc===tc&&m.promotion===type);
       playMove(move);
@@ -2479,6 +2514,16 @@ function builtinMove(){
   commitEngineMove(result.move,color);
 }
 
+let activeClockMinutes=0;
+function syncSettingsNote(){
+  const changed=[];
+  if(document.getElementById('colorSelect').value!==humanColor)changed.push('Play as');
+  if(parseInt(document.getElementById('clockSelect').value,10)!==activeClockMinutes)changed.push('Clock');
+  document.getElementById('settingsNote').textContent=changed.length?(changed.join(' and ')+' will apply to the next new game.'):'';
+}
+document.getElementById('depthSelect').addEventListener('change',()=>{engineDepth=parseInt(document.getElementById('depthSelect').value,10);});
+document.getElementById('colorSelect').addEventListener('change',syncSettingsNote);
+document.getElementById('clockSelect').addEventListener('change',syncSettingsNote);
 function newGame(){
   engineToken++;
   if(sfAbort){sfAbort.abort();sfAbort=null;}
@@ -2487,6 +2532,8 @@ function newGame(){
   board=new ChessBoard();
   humanColor=document.getElementById('colorSelect').value;
   engineDepth=parseInt(document.getElementById('depthSelect').value,10);
+  activeClockMinutes=parseInt(document.getElementById('clockSelect').value,10);
+  syncSettingsNote();
   selected=null;
   legalFromSelected=[];
   gameOver=false;
@@ -2645,6 +2692,15 @@ function judgeMove(o){
   return {...c,winLoss};
 }
 
+async function sfRequestRetry(params,tries){
+  let err;
+  for(let t=0;t<(tries||3);t++){
+    try{return await sfRequest(params);}
+    catch(e){err=e;await new Promise(r=>setTimeout(r,400*(t+1)));}
+  }
+  throw err;
+}
+function escHtml(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function reviewHintFor(idx){
   const info=reviewInfo[idx];
   const entry=gameLog[idx];
@@ -2698,7 +2754,7 @@ function renderReviewRows(rows,hasHighlights){
   reviewListEl.innerHTML='';
   let rowDiv=null;
   rows.forEach((row,i)=>{
-    const cell='<span class="rv-cell"><span class="move-link" data-idx="'+i+'">'+moveNotation(row.move)+'</span><span class="badge rv-b '+row.cls+'" title="'+row.label+'">'+(MOVE_SYMBOLS[row.cls]||'')+'</span></span>';
+    const cell='<span class="rv-cell"><span class="move-link" data-idx="'+i+'">'+moveNotation(row.move)+'</span><span class="badge rv-b '+row.cls+'" title="'+escHtml(row.label)+'">'+(MOVE_SYMBOLS[row.cls]||'')+'</span></span>';
     if(row.color===WHITE){
       rowDiv=document.createElement('div');rowDiv.className='rv-row';
       rowDiv.innerHTML='<b>'+(Math.floor(i/2)+1)+'.</b>'+cell+'<span class="rv-cell"></span>';
@@ -2776,7 +2832,7 @@ async function reviewWithStockfish(){
   for(let i=0;i<=n;i++){
     if(log!==gameLog)return; // a new game was started
     reviewSummaryEl.textContent='Analyzing with '+sfName+'... '+(i+1)+'/'+(n+1);
-    evals.push(await sfRequest({moves:uci.slice(0,i),movetime:SF_REVIEW_MS,elo:null,multipv:2}));
+    evals.push(await sfRequestRetry({moves:uci.slice(0,i),movetime:SF_REVIEW_MS,elo:null,multipv:2},3));
   }
   if(log!==gameLog)return;
   const clamp=(v)=>Math.max(-1000,Math.min(1000,v));
@@ -2826,7 +2882,7 @@ async function reviewWithStockfish(){
     if(rows[i].cls!=='brilliant'&&rows[i].cls!=='great')continue;
     if(log!==gameLog)return;
     reviewSummaryEl.textContent='Double-checking move '+(i+1)+'...';
-    try{evals[i]=await sfRequest({moves:uci.slice(0,i),movetime:1800,elo:null,multipv:2});}catch(e){}
+    try{evals[i]=await sfRequestRetry({moves:uci.slice(0,i),movetime:1800,elo:null,multipv:2},2);}catch(e){}
     rows[i]=judgeAt(i,i?rows[i-1].winLoss:0);
   }
   renderReviewRows(rows,true);
