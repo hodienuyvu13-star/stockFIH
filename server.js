@@ -224,13 +224,18 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && url.startsWith('/textures/')) {
     const types = { '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+    const texturesRoot = path.resolve(ROOT, 'textures');
     let full = '';
-    try { full = path.join(ROOT, decodeURIComponent(url.slice(1))); } catch (_) {}
-    const ok = full.startsWith(path.join(ROOT, 'textures') + path.sep) && types[path.extname(full).toLowerCase()];
+    try {
+      const rel = decodeURIComponent(url.slice('/textures/'.length));
+      full = path.resolve(texturesRoot, rel);
+    } catch (_) {}
+    const ext = path.extname(full).toLowerCase();
+    const ok = full.startsWith(texturesRoot + path.sep) && types[ext];
     if (!ok) { res.writeHead(404); return res.end('Not found'); }
     return fs.readFile(full, (err, data) => {
       if (err) { res.writeHead(404); return res.end('Not found'); }
-      res.writeHead(200, { 'Content-Type': types[path.extname(full).toLowerCase()], 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { 'Content-Type': types[ext], 'Cache-Control': 'no-cache' });
       res.end(data);
     });
   }
