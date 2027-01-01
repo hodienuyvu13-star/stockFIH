@@ -20,9 +20,10 @@
 4. Click Smart App Control settings.
 5. Choose Off and click Yes on the confirmation prompt
 ```
+## POSIX can't run?
+### Did you `chmod +x server.sh`?
 ## The Engine dropdown switches to Stockfish by itself once it is connected.
 ## Without the .exe the game still works with the built-in engine.
-
 ## Folder layout:
 ```
   StockFIH/
