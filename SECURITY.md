@@ -9,6 +9,7 @@ Secure ✅
 | ------- | ------------------ |
 | Zinc    | :white_check_mark: |
 | Gallium | :white_check_mark: |
+| Hydrogen | :white_check_mark: |
 
 ## Reporting a Vulnerability
 
